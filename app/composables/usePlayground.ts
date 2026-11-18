@@ -1,8 +1,10 @@
 import type { Vivari as VivariInstance, VivariProcess } from '@vivari/core'
+import type { FileSystem } from 'codelet/workbench'
 
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
-export const EDITABLE = ['app/app.vue', 'nuxt.config.ts', 'package.json']
+// Left out of the explorer and the sync: dependencies and what nuxt dev generates.
+const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'starting' | 'rendering' | 'ready' | 'error'
 
@@ -19,15 +21,35 @@ export interface Timings {
 
 const stripAnsi = (s: string) => s.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r(?!\n)/g, '\n')
 
-// Share links carry only the files that differ from the starter, gzipped into the hash.
-async function encodeFiles(files: Record<string, string>) {
+// codelet's FileSystem holds text, so a binary file is held as a data: URI, the
+// form its explorer and media tabs read; it goes back to the VM as bytes.
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon' }
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+function toText(path: string, bytes: Uint8Array) {
+  try {
+    const text = utf8.decode(bytes)
+    if (!text.includes('\0')) return text
+  } catch { /* not UTF-8 */ }
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return `data:${MIME[path.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream'};base64,${btoa(bin)}`
+}
+function toBytes(text: string): string | Uint8Array {
+  const at = text.indexOf(';base64,')
+  if (!text.startsWith('data:') || at < 0) return text
+  return Uint8Array.from(atob(text.slice(at + 8)), c => c.charCodeAt(0))
+}
+
+// Share links carry only the files that differ from the starter, gzipped into the
+// hash: their contents, or null for a starter file that was deleted.
+async function encodeFiles(files: Record<string, string | null>) {
   const stream = new Blob([JSON.stringify(files)]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
   let bin = ''
   for (const b of bytes) bin += String.fromCharCode(b)
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
-async function decodeFiles(encoded: string): Promise<Record<string, string>> {
+async function decodeFiles(encoded: string): Promise<Record<string, string | null>> {
   const bin = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))
   const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
@@ -41,7 +63,9 @@ export function usePlayground() {
   const snapshotInfo = ref<{ name: string, bytes: number } | null>(null)
   const logs = ref('')
   const previewUrl = ref<string | null>(null)
-  const files = reactive<Record<string, string>>({})
+  // The editor's copy of the project, keyed by `/`-rooted paths inside APP_DIR.
+  const fs = shallowRef<FileSystem | null>(null)
+  // The starter as restored, for Share, keyed like share links: no leading slash.
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
   let devProcess: VivariProcess | null = null
@@ -49,6 +73,8 @@ export function usePlayground() {
 
   async function start(iframe: HTMLIFrameElement) {
     try {
+      // The editor's ~190 kB (gzipped) loads while the VM boots, not before it.
+      const codelet = import('codelet/workbench')
       const { Vivari } = await import('@vivari/core')
       const params = new URLSearchParams(location.search)
       // ?snap=full picks public/snapshots/nuxt-minimal-full.vvsnap (not pruned), and so on.
@@ -74,18 +100,31 @@ export function usePlayground() {
       const bytes = await snapshotBytes
 
       phase.value = 'restoring'
+      // The VFS is mirrored to OPFS, so an earlier visit's files are still there and
+      // the restore only overwrites the starter's: clear the project first (not
+      // node_modules or .nuxt, which the restore and nuxt dev rewrite anyway).
+      if (await vivari.fs.exists(APP_DIR)) {
+        for (const name of await vivari.fs.readdir(APP_DIR)) if (!HIDDEN.includes(name)) await vivari.fs.rm(`${APP_DIR}/${name}`)
+      }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
 
-      for (const path of EDITABLE) {
-        original[path] = await vivari.fs.readFile(`${APP_DIR}/${path}`, 'utf-8')
-        files[path] = original[path]
-      }
+      const exported = await vivari.export(APP_DIR, { exclude: HIDDEN })
+      for (const file of exported.files) original[file.path] = toText(file.path, file.contents)
+      const seed = { ...original }
       const shared = location.hash.startsWith('#files=') ? await decodeFiles(location.hash.slice(7)) : {}
       for (const [path, contents] of Object.entries(shared)) {
-        files[path] = contents
-        await vivari.fs.writeFile(`${APP_DIR}/${path}`, contents)
+        if (contents === null) {
+          delete seed[path]
+          await vivari.fs.rm(`${APP_DIR}/${path}`)
+        } else {
+          seed[path] = contents
+          await vivari.fs.writeFile(`${APP_DIR}/${path}`, toBytes(contents))
+        }
       }
+      const { FileSystem } = await codelet
+      fs.value = new FileSystem(Object.fromEntries(Object.entries(seed).map(([p, c]) => [`/${p}`, c])))
+      sync(vivari, fs.value)
 
       phase.value = 'starting'
       vivari.attachPreview(iframe)
@@ -127,17 +166,80 @@ export function usePlayground() {
     }, 100)
   }
 
-  async function save(path: string) {
-    if (!vivari) return
-    await vivari.fs.writeFile(`${APP_DIR}/${path}`, files[path] ?? '')
+  // Keeps the editor's FileSystem and the VM's directory the same, both ways. Edits
+  // reach the VM 300 ms after the last change to a path, so Vite's HMR sees whole
+  // edits; the VM's own changes (nuxt, the terminal) come back through its watcher.
+  // `synced` is what the VM holds for each file as far as the editor knows, which
+  // is how a watcher event the editor's own write caused is told apart.
+  function sync(vm: VivariInstance, files: FileSystem) {
+    const synced = new Map(files.files().map(p => [p, files.read(p)]))
+    const pending = new Map<string, ReturnType<typeof setTimeout>>()
+
+    async function toVM(path: string) {
+      pending.delete(path)
+      const target = APP_DIR + path
+      const type = files.stat(path)
+      if (!type) {
+        for (const p of synced.keys()) if (p === path || p.startsWith(`${path}/`)) synced.delete(p)
+        await vm.fs.rm(target)
+      } else if (type === 'directory') {
+        await vm.fs.mkdir(target)
+      } else {
+        const text = files.read(path)
+        if (synced.get(path) === text) return
+        synced.set(path, text)
+        await vm.fs.writeFile(target, toBytes(text))
+      }
+    }
+    files.onDidChange((changes) => {
+      for (const { path } of changes) {
+        clearTimeout(pending.get(path))
+        pending.set(path, setTimeout(() => toVM(path).catch(e => console.error('[sync] to VM', path, e)), 300))
+      }
+    })
+
+    async function fromVM(path: string) {
+      if (pending.has(path)) return // the editor's newer edit wins
+      const stats = await vm.fs.stat(APP_DIR + path).catch(() => null)
+      if (!stats) {
+        synced.delete(path)
+        if (files.exists(path)) files.delete(path)
+      } else if (stats.isDirectory()) {
+        if (!files.exists(path)) files.createDirectory(path)
+      } else {
+        const text = toText(path, await vm.fs.readFile(APP_DIR + path))
+        if (synced.get(path) === text || pending.has(path)) return
+        synced.set(path, text)
+        files.write(path, text)
+      }
+    }
+    const seen = new Map<string, ReturnType<typeof setTimeout>>()
+    vm.fs.watch(APP_DIR, ({ path }) => {
+      if (!path.startsWith(`${APP_DIR}/`)) return
+      const rel = path.slice(APP_DIR.length)
+      if (rel.split('/').some(segment => HIDDEN.includes(segment))) return
+      clearTimeout(seen.get(rel))
+      seen.set(rel, setTimeout(() => {
+        seen.delete(rel)
+        fromVM(rel).catch(e => console.error('[sync] from VM', rel, e))
+      }, 50))
+    })
   }
 
   async function shareUrl() {
-    const changed = Object.fromEntries(Object.entries(files).filter(([p, c]) => c !== original[p]))
+    const changed: Record<string, string | null> = {}
+    const files = fs.value
+    if (files) {
+      for (const p of files.files()) {
+        const text = files.read(p)
+        if (text !== original[p.slice(1)]) changed[p.slice(1)] = text
+      }
+      for (const p of Object.keys(original)) if (!files.exists(`/${p}`)) changed[p] = null
+    }
     const url = new URL(location.href)
     url.hash = Object.keys(changed).length ? `files=${await encodeFiles(changed)}` : ''
     return url.toString()
   }
 
-  return { phase, error, timings, snapshotInfo, logs, previewUrl, files, start, save, shareUrl }
+  return { phase, error, timings, snapshotInfo, logs, previewUrl, fs, start, shareUrl }
 }

@@ -13,8 +13,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   compatibilityDate: '2026-11-01',
   app: {
-    head: { title: 'Nuxt Playground (spike)' }
+    head: { htmlAttrs: { lang: 'en' } }
   },
+  colorMode: { preference: 'dark' },
   routeRules: {
     '/**': { headers: isolation },
     // The SDK's preview Service Worker controls the whole origin.

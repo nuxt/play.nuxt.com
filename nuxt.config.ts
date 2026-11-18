@@ -19,11 +19,7 @@ export default defineNuxtConfig({
     '/**': { headers: isolation },
     // The SDK's preview Service Worker controls the whole origin.
     '/sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
-    '/snapshots/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } },
-    // The SDK's content-hashed workers and Wasm. Without this Vercel serves them
-    // must-revalidate, and its 304s drop COEP, so WebKit intermittently refuses
-    // a re-fetched process worker and nuxt dev never starts.
-    '/assets/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=31536000, immutable' } }
+    '/snapshots/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } }
   },
   vite: {
     server: { headers: isolation },

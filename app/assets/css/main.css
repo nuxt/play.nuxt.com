@@ -40,6 +40,12 @@ body {
   overflow-x: clip;
 }
 
+/* A panel being resized follows mousemove on the document, which an iframe
+   (the preview) would receive instead once the cursor crosses it. */
+body:has([data-dragging="true"]) iframe {
+  pointer-events: none;
+}
+
 @media (pointer: fine) and (not (any-pointer: coarse)) {
   html {
     overscroll-behavior-y: none;

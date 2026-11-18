@@ -76,7 +76,9 @@ async function writeSnapshot(out, extra = {}) {
   console.log(`snapshot: ${(snap.bytes.length / 1048576).toFixed(1)} MB (raw ${(snap.rawBytes / 1048576).toFixed(1)} MB), ${snap.files} files -> ${relative(HERE, out)}`);
 }
 const prune = process.env.PRUNE !== "0";
-await writeSnapshot(prune ? OUT.replace(/\.vvsnap$/, "-full.vvsnap") : OUT);
+// FULL=1 also keeps the unpruned snapshot, for comparison; deployments do not need it.
+if (!prune) await writeSnapshot(OUT);
+else if (process.env.FULL === "1") await writeSnapshot(OUT.replace(/\.vvsnap$/, "-full.vvsnap"));
 
 // The default snapshot drops what nothing reads while `nuxt dev` runs: type
 // declarations, source maps and package docs. Licenses stay.

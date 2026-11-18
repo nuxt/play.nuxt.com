@@ -12,10 +12,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   `devtools: { enabled: false }` (DevTools cost ~1.5 s per cold start; users can turn it back on).
 - `scripts/build-starter-snapshot.mjs`: installs the starter with Vivari's own npm
   inside its VM (headless, in Node), so the wasm32 bindings the browser needs are
-  picked, and packs it with the op `vivari.restore()` reads. It writes
-  `nuxt-minimal-full.vvsnap` (38.9 MB, 12,315 files) and the default
+  picked, and packs it with the op `vivari.restore()` reads into
   `nuxt-minimal.vvsnap`, pruned of type declarations, source maps and package docs
-  (31.5 MB, 7,207 files; `PRUNE=0` skips it). `WARM=1` also runs `nuxt dev` once so
+  (31.5 MB, 7,207 files). `PRUNE=0` writes it unpruned instead; `FULL=1` also
+  writes the unpruned `nuxt-minimal-full.vvsnap` (38.9 MB, 12,315 files). `WARM=1` also runs `nuxt dev` once so
   `.nuxt` and Vite's cache ship in it; that measured no faster.
 - `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while
   the VM boots, restores it to `/home/user/app`, runs
@@ -55,6 +55,16 @@ VIVARI_DIR=~/proto/vivari WARM=1 node scripts/build-starter-snapshot.mjs
 pnpm build && node .output/server/index.mjs
 scripts/bench-cold-start.sh http://localhost:3000 3
 ```
+
+## CI
+
+`.github/workflows/build.yml` builds Vivari's Wasm from the `fix/unix-socket-file`
+branch of `atinux/vivari` (cached), generates the snapshot, and builds the app
+with the Vercel preset, so the snapshot ships as a static file in
+`.vercel/output/static/snapshots/`. It runs on pushes to `main`, on demand, and
+daily, which picks up new Nuxt releases. The build is uploaded as the
+`vercel-output` artifact; it deploys to Vercel once the repository has the
+`VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets.
 
 Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (see `nuxt.config.ts`).

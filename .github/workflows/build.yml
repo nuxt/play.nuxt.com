@@ -1,0 +1,103 @@
+name: Build
+
+# Builds the starter snapshot (public/snapshots/nuxt-minimal*.vvsnap) and the
+# app with it in public/, so the deployment serves the snapshot same-origin.
+# Runs daily too: the starter depends on nuxt@^4, so a rebuild picks up the
+# latest Nuxt release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * *'
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The snapshot generator boots Vivari's Node harness from a checkout. This
+      # branch carries maitrungduc1410/vivari#46, without which Nuxt never renders.
+      VIVARI_REPO: atinux/vivari
+      VIVARI_REF: fix/unix-socket-file
+      VIVARI_DIR: ${{ github.workspace }}/.vivari
+      # Deploys only once the repository has these three secrets.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out Vivari
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.VIVARI_REPO }}
+          ref: ${{ env.VIVARI_REF }}
+          path: .vivari
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.0.0
+
+      # Vivari ships no built Wasm: its VFS, codec and crypto crates are built for
+      # Node here (wasm-pack --target nodejs), keyed on the Rust sources.
+      - name: Cache Vivari Wasm
+        id: wasm-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .vivari/packages/vfs/pkg-node
+            .vivari/packages/codec/pkg-node
+            .vivari/packages/crypto/pkg-node
+          key: vivari-wasm-${{ hashFiles('.vivari/packages/vfs/src/**', '.vivari/packages/vfs/Cargo.*', '.vivari/packages/codec/src/**', '.vivari/packages/codec/Cargo.*', '.vivari/packages/crypto/src/**', '.vivari/packages/crypto/Cargo.*') }}
+
+      - name: Build Vivari Wasm
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSfL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+          for crate in vfs codec crypto; do
+            wasm-pack build .vivari/packages/$crate --target nodejs --out-dir pkg-node
+            # wasm-pack emits CommonJS without a "type", and Vivari's root package
+            # is "type": "module" (see Vivari's AGENTS.md, "build the Wasm").
+            node -e "const f=require('fs'),p='.vivari/packages/$crate/pkg-node/package.json',j=JSON.parse(f.readFileSync(p));j.type='commonjs';f.writeFileSync(p,JSON.stringify(j,null,2))"
+          done
+
+      # The harness runs the real npm CLI inside the VM from this vendored tree.
+      - name: Vendor npm for the VM
+        run: mkdir -p /tmp/vv-vendor && cd /tmp/vv-vendor && npm install npm@10.9.2 --no-save --no-audit --no-fund
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the starter snapshot
+        run: node scripts/build-starter-snapshot.mjs
+
+      - name: Build the app
+        run: pnpm build
+        env:
+          NITRO_PRESET: vercel
+
+      - name: Check the snapshot is in the build output
+        run: |
+          ls -la .vercel/output/static/snapshots
+          cat .vercel/output/static/snapshots/nuxt-minimal.json
+          test -s .vercel/output/static/snapshots/nuxt-minimal.vvsnap
+
+      - name: Deploy to Vercel
+        if: github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
+        run: npx vercel@latest deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: vercel-output
+          path: .vercel/output
+          retention-days: 7

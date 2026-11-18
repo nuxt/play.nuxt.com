@@ -10,6 +10,7 @@ export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'starting
 
 /** One timestamp per step of a cold start, in ms since navigation start. */
 export interface Timings {
+  start?: number
   boot?: number
   snapshot?: number
   restore?: number
@@ -60,7 +61,8 @@ export function usePlayground() {
   const phase = ref<Phase>('idle')
   const error = ref<string | null>(null)
   const timings = reactive<Timings>({})
-  const snapshotInfo = ref<{ name: string, bytes: number } | null>(null)
+  // Bytes of the starter snapshot received so far, and its size when the response says.
+  const download = ref<{ loaded: number, total?: number }>({ loaded: 0 })
   const logs = ref('')
   const previewUrl = ref<string | null>(null)
   // The editor's copy of the project, keyed by `/`-rooted paths inside APP_DIR.
@@ -69,9 +71,11 @@ export function usePlayground() {
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
   let devProcess: VivariProcess | null = null
-  const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.now()) }
+  // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
+  const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
   async function start(iframe: HTMLIFrameElement) {
+    mark('start')
     try {
       // The editor's ~190 kB (gzipped) loads while the VM boots, not before it.
       const codelet = import('codelet/workbench')
@@ -85,10 +89,26 @@ export function usePlayground() {
       // Download the snapshot while the kernel boots: they do not depend on each other.
       // ?nocache measures a first visit: the snapshot skips the HTTP cache.
       const snapshotBytes = fetch(`/snapshots/${snapName}.vvsnap`, { cache: params.has('nocache') ? 'no-store' : 'default' }).then(async (r) => {
-        if (!r.ok) throw new Error(`snapshot ${snapName}: HTTP ${r.status}`)
-        const bytes = new Uint8Array(await r.arrayBuffer())
+        if (!r.ok || !r.body) throw new Error(`snapshot ${snapName}: HTTP ${r.status}`)
+        // Content-Length is the size on the wire, so it is only a total when not encoded.
+        const length = Number(r.headers.get('content-length'))
+        const total = length && !r.headers.get('content-encoding') ? length : undefined
+        const chunks: Uint8Array[] = []
+        let loaded = 0
+        // A reader, not for await: Safari's ReadableStream is not async-iterable.
+        const reader = r.body.getReader()
+        for (let read = await reader.read(); !read.done; read = await reader.read()) {
+          chunks.push(read.value)
+          loaded += read.value.byteLength
+          download.value = { loaded, total }
+        }
+        const bytes = new Uint8Array(loaded)
+        let at = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, at)
+          at += chunk.byteLength
+        }
         mark('snapshot')
-        snapshotInfo.value = { name: snapName, bytes: bytes.byteLength }
         return bytes
       })
       // VFS whole-file compression makes the restore 12x slower (6.0 s vs 0.5 s for
@@ -241,5 +261,5 @@ export function usePlayground() {
     return url.toString()
   }
 
-  return { phase, error, timings, snapshotInfo, logs, previewUrl, fs, start, shareUrl }
+  return { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl }
 }

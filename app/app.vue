@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
-
-const { phase, error, timings, snapshotInfo, logs, previewUrl, fs, start, shareUrl } = usePlayground()
+const { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -11,7 +9,6 @@ useSeoMeta({
 
 const iframe = ref<HTMLIFrameElement | null>(null)
 const workbenchEl = ref<HTMLElement | null>(null)
-const panel = ref('timings')
 // Below lg one panel shows at a time; from lg both sit side by side.
 const view = ref('code')
 const logEl = ref<HTMLElement | null>(null)
@@ -50,39 +47,45 @@ const phaseBadge = computed(() => phase.value === 'ready'
 
 const views = [{ label: 'Code', value: 'code' }, { label: 'Preview', value: 'preview' }]
 
-interface Step { label: string, at?: number, delta?: number }
 const fmt = (ms?: number) => ms === undefined ? '…' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`
-const numeric = { class: { th: 'text-right whitespace-nowrap', td: 'text-right tabular-nums' } }
-const columns: TableColumn<Step>[] = [
-  { accessorKey: 'label', header: 'Step', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'at', header: 'Since Page Load', cell: ({ row }) => fmt(row.original.at), meta: numeric },
-  { accessorKey: 'delta', header: 'Step Took', cell: ({ row }) => fmt(row.original.delta), meta: numeric }
-]
+const mb = (bytes: number) => (bytes / 1048576).toFixed(1)
+
+// What the preview shows while it loads: each step of the start, its state and how
+// long it took. The runtime boot and the download run at the same time.
+type StepState = 'pending' | 'active' | 'done' | 'failed'
 const steps = computed(() => {
-  const rows: Step[] = []
-  const list: [keyof typeof timings, string][] = [
-    ['boot', 'Vivari.boot()'],
-    ['snapshot', `Starter downloaded${snapshotInfo.value ? ` (${(snapshotInfo.value.bytes / 1048576).toFixed(1)} MB, ${snapshotInfo.value.name})` : ''}`],
-    ['restore', 'Starter restored (node_modules included)'],
-    ['spawn', 'nuxt dev spawned'],
-    ['serverReady', 'Port 3000 answering'],
-    ['firstRender', 'App rendered in preview'],
-    ['hydrated', 'App hydrated']
+  const t = timings
+  const span = (from?: number, to?: number) => from !== undefined && to !== undefined ? to - from : undefined
+  // A step runs once the steps it needs are done; on an error, the running ones failed.
+  const state = (done: unknown, ready: unknown): StepState =>
+    done ? 'done' : ready ? (phase.value === 'error' ? 'failed' : 'active') : 'pending'
+  const { loaded, total } = download.value
+  const started = phase.value !== 'idle'
+  return [
+    { label: 'Start the Node.js runtime', detail: 'Vivari, running in this tab', state: state(t.boot, started), took: span(t.start, t.boot) },
+    {
+      label: 'Download the Nuxt starter',
+      detail: total ? `${mb(loaded)} of ${mb(total)} MB` : loaded ? `${mb(loaded)} MB` : 'Nuxt’s minimal starter, node_modules included',
+      progress: !t.snapshot && total ? (loaded / total) * 100 : undefined,
+      state: state(t.snapshot, started),
+      took: span(t.start, t.snapshot)
+    },
+    { label: 'Restore the project files', detail: 'Into the runtime’s file system', state: state(t.restore, t.boot && t.snapshot), took: span(Math.max(t.boot ?? 0, t.snapshot ?? 0), t.restore) },
+    // The terminal's latest line shows what nuxt dev is doing during its ~11 s.
+    { label: 'Start nuxt dev', detail: lastLine.value || 'Vite and Nitro, on port 3000', state: state(t.serverReady, t.restore), took: span(t.restore, t.serverReady) }
   ]
-  // The download runs alongside boot, so it is timed from page load and does not
-  // move the baseline for the next step.
-  let prev = 0
-  for (const [key, label] of list) {
-    const at = timings[key]
-    if (key === 'snapshot') {
-      rows.push({ label: `${label}, alongside boot`, at, delta: at })
-      continue
-    }
-    rows.push({ label, at, delta: at !== undefined ? at - prev : undefined })
-    if (at !== undefined) prev = at
-  }
-  return rows
 })
+// Without Nuxt CLI's bullets and its closing "press h + enter" hint.
+const lastLine = computed(() => logs.value.split('\n').map(l => l.replace(/^[\s●✔ℹ⚠]+/, '').trim())
+  .filter(l => l && !l.startsWith('press h')).pop() ?? '')
+const stepIcon: Record<StepState, string> = {
+  pending: 'i-lucide-circle', active: 'i-lucide-loader-circle', done: 'i-lucide-circle-check', failed: 'i-lucide-circle-x'
+}
+const stepColor: Record<StepState, string> = {
+  pending: 'text-dimmed', active: 'text-primary motion-safe:animate-spin', done: 'text-success', failed: 'text-error'
+}
+
+const terminalOpen = ref(true)
 </script>
 
 <template>
@@ -134,18 +137,34 @@ const steps = computed(() => {
         <!-- color-scheme: light gives the app an opaque white canvas, as a browser tab would. -->
         <div class="relative flex-1 min-h-0">
           <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 [color-scheme:light]" />
-          <div v-if="phase !== 'ready' && phase !== 'rendering' && phase !== 'error'" class="absolute inset-0 grid place-items-center bg-default text-sm text-muted">
-            {{ phaseLabel[phase] }}
+          <!-- Stays up on error too, so the failed step shows where the start stopped. -->
+          <div v-if="phase !== 'ready' && phase !== 'rendering'" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
+            <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">
+              <li v-for="step in steps" :key="step.label" class="flex gap-3" :data-state="step.state">
+                <UIcon :name="stepIcon[step.state]" class="size-5 shrink-0" :class="stepColor[step.state]" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-baseline justify-between gap-3">
+                    <p class="text-sm font-medium" :class="step.state === 'pending' ? 'text-muted' : 'text-highlighted'">{{ step.label }}</p>
+                    <span v-if="step.state === 'done'" class="text-xs text-muted tabular-nums">{{ fmt(step.took) }}</span>
+                  </div>
+                  <p class="text-xs text-muted truncate" :class="step.label === 'Start nuxt dev' && step.state === 'active' && 'font-mono'" :title="step.detail">{{ step.detail }}</p>
+                  <UProgress v-if="step.progress !== undefined" :model-value="step.progress" size="xs" class="mt-2" />
+                </div>
+              </li>
+            </ol>
           </div>
         </div>
 
-        <div class="h-72 shrink-0 border-t border-default flex flex-col">
-          <UTabs
-            v-model="panel" :content="false" color="neutral" variant="link" size="sm" class="px-2 border-b border-default"
-            :items="[{ label: 'Cold Start', value: 'timings' }, { label: 'Terminal', value: 'terminal' }]"
-          />
-          <UTable v-if="panel === 'timings'" :data="steps" :columns="columns" :ui="{ th: 'py-2', td: 'py-2' }" class="flex-1 min-h-0" data-testid="timings" />
-          <pre v-else ref="logEl" class="flex-1 min-h-0 overflow-auto p-4 text-sm font-mono whitespace-pre-wrap">{{ logs || 'No output yet' }}</pre>
+        <div class="shrink-0 border-t border-default flex flex-col" :class="terminalOpen ? 'h-72' : ''">
+          <button
+            type="button" class="h-10 shrink-0 flex items-center gap-2 px-4 text-sm font-medium text-highlighted hover:bg-elevated/50 focus-visible:outline-primary"
+            :class="terminalOpen && 'border-b border-default'" :aria-expanded="terminalOpen" aria-controls="terminal" @click="terminalOpen = !terminalOpen"
+          >
+            <UIcon name="i-lucide-terminal" class="size-4 text-muted" />
+            Terminal
+            <UIcon name="i-lucide-chevron-down" class="ms-auto size-4 text-muted transition-transform" :class="!terminalOpen && 'rotate-180'" />
+          </button>
+          <pre v-show="terminalOpen" id="terminal" ref="logEl" class="flex-1 min-h-0 overflow-auto p-4 text-sm font-mono whitespace-pre-wrap">{{ logs || 'No output yet' }}</pre>
         </div>
       </UDashboardPanel>
     </UDashboardGroup>

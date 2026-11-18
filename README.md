@@ -20,11 +20,13 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
 - `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while
   the VM boots, restores it to `/home/user/app`, runs
   `node node_modules/nuxt/bin/nuxt.mjs dev` (no npm), points the preview at port
-  3000, and times every step.
+  3000, and times every step (also as `playground:<step>` performance marks,
+  which `scripts/bench-cold-start.sh` records).
 - `app/app.vue`: the Nuxt UI shell (a `UDashboardGroup` with resizable Code and
   Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): a [codelet](https://docs.codelet.sh) workbench
   (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
-  preview, terminal, cold-start timings, and Share (the files added, changed or
+  preview (which lists each startup step with its progress and time until
+  `nuxt dev` answers), terminal, and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash). The workbench's in-memory
   `FileSystem` and the VM's project directory are synced both ways in
   `usePlayground.ts`: edits reach the VM 300 ms after the last keystroke (Vite HMR

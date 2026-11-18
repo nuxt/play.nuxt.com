@@ -119,8 +119,8 @@ importers:
         specifier: ^4.12.2
         version: 4.12.2(8466b2ed8bf407bcf352c743b19cc86f)
       '@vivari/core':
-        specifier: file:./vendor/vivari-core-1.3.2-pr46.tgz
-        version: file:vendor/vivari-core-1.3.2-pr46.tgz
+        specifier: file:./vendor/vivari-core-1.3.2-pr46-coep.tgz
+        version: file:vendor/vivari-core-1.3.2-pr46-coep.tgz
       nuxt:
         specifier: ^4.6.4
         version: 4.6.4(@babel/plugin-syntax-jsx@7.29.7(@babel/core@7.29.13(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.7(@babel/core@7.29.13(supports-color@10.2.2)))(@oxc-project/types@0.156.0)(@vue/compiler-sfc@3.5.45)(acorn@8.19.0)(bare-buffer@3.7.3)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(mlly@1.8.2)(rolldown@1.2.19)(rollup-plugin-visualizer@7.1.3(rolldown@1.2.19)(rollup@4.68.5))(rollup@4.68.5)(srvx@1.0.8)(supports-color@10.2.2)(terser@5.51.2)(typescript@6.0.3)(vite@8.3.8(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2))
@@ -1702,8 +1702,8 @@ packages:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
       vue: ^3.2.25 || ^3.6.0-rc.15
 
-  '@vivari/core@file:vendor/vivari-core-1.3.2-pr46.tgz':
-    resolution: {integrity: sha512-uKGt2WxBM7oIdPAh3LK1Cs0SYm7aHOMcCxdpLdynLwMFk6VF0TqRnNB+jUw1Ra5PjjBLNMok6wHz2GJQ6py6tw==, tarball: file:vendor/vivari-core-1.3.2-pr46.tgz}
+  '@vivari/core@file:vendor/vivari-core-1.3.2-pr46-coep.tgz':
+    resolution: {integrity: sha512-a/7/I6XM3yzvGsq/2NpL5pDR9aHQs/t98KJrUqpAbRL8qOMr/lv5WC/58uJTWUDFyWxpkrlHuP7Y2aB6ZxXy9g==, tarball: file:vendor/vivari-core-1.3.2-pr46-coep.tgz}
     version: 1.3.2
 
   '@vue-macros/common@3.1.4':
@@ -5782,7 +5782,7 @@ snapshots:
       vite: 8.3.8(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)
       vue: 3.5.45(typescript@6.0.3)
 
-  '@vivari/core@file:vendor/vivari-core-1.3.2-pr46.tgz': {}
+  '@vivari/core@file:vendor/vivari-core-1.3.2-pr46-coep.tgz': {}
 
   '@vue-macros/common@3.1.4(vue@3.5.45(typescript@6.0.3))':
     dependencies:

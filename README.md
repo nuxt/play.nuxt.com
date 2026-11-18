@@ -56,15 +56,16 @@ pnpm build && node .output/server/index.mjs
 scripts/bench-cold-start.sh http://localhost:3000 3
 ```
 
-## CI
+## Deployment
 
-`.github/workflows/build.yml` builds Vivari's Wasm from the `fix/unix-socket-file`
-branch of `atinux/vivari` (cached), generates the snapshot, and builds the app
-with the Vercel preset, so the snapshot ships as a static file in
-`.vercel/output/static/snapshots/`. It runs on pushes to `main`, on demand, and
-daily, which picks up new Nuxt releases. The build is uploaded as the
-`vercel-output` artifact; it deploys to Vercel once the repository has the
-`VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets.
+The Vercel project is linked to this repository (Git integration), so every push
+deploys. `vercel.json` sets the build command to `pnpm build:vercel`
+(`scripts/vercel-build.sh`): it clones `atinux/vivari` at `fix/unix-socket-file`,
+builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
+Vercel's build cache keeps), generates the snapshot into `public/snapshots/`, and
+runs `nuxt build`, so the snapshot ships as a same-origin static file. pnpm 12
+comes from `packageManager` through Corepack (`ENABLE_EXPERIMENTAL_COREPACK=1` on
+the project).
 
 Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (see `nuxt.config.ts`).

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Vercel's build command: builds the starter snapshot into public/snapshots/,
+# then the app, so the deployment serves the snapshot as a same-origin static
+# file. Also works locally (it only installs Rust and wasm-pack when missing).
+#
+# The snapshot generator boots Vivari's Node harness from a checkout. The
+# branch carries maitrungduc1410/vivari#46, without which Nuxt never renders.
+set -euo pipefail
+
+VIVARI_REPO=${VIVARI_REPO:-https://github.com/atinux/vivari}
+VIVARI_REF=${VIVARI_REF:-fix/unix-socket-file}
+export VIVARI_DIR="$PWD/.vivari"
+
+rm -rf .vivari
+git clone --quiet --depth 1 --branch "$VIVARI_REF" "$VIVARI_REPO" .vivari
+sha=$(git -C .vivari rev-parse HEAD)
+
+# Vivari ships no built Wasm. Its VFS, codec and crypto crates are built for
+# Node, once per Vivari commit: node_modules/.cache survives in Vercel's build
+# cache, so later builds copy them back instead of compiling.
+cache="node_modules/.cache/vivari-wasm/$sha"
+crates="vfs codec crypto"
+if [ -f "$cache/done" ]; then
+  echo "Vivari Wasm: cached for $sha"
+  for crate in $crates; do cp -R "$cache/$crate" ".vivari/packages/$crate/pkg-node"; done
+else
+  echo "Vivari Wasm: building for $sha"
+  if ! command -v cargo >/dev/null; then
+    curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target wasm32-unknown-unknown
+  fi
+  export PATH="$HOME/.cargo/bin:$PATH"
+  rustup target add wasm32-unknown-unknown
+  command -v wasm-pack >/dev/null || curl -sSfL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
+  rm -rf "$cache" && mkdir -p "$cache"
+  for crate in $crates; do
+    wasm-pack build ".vivari/packages/$crate" --target nodejs --out-dir pkg-node
+    # wasm-pack emits CommonJS without a "type", and Vivari's root package is
+    # "type": "module" (Vivari's AGENTS.md, "build the Wasm").
+    node -e "const f=require('fs'),p='.vivari/packages/$crate/pkg-node/package.json',j=JSON.parse(f.readFileSync(p));j.type='commonjs';f.writeFileSync(p,JSON.stringify(j,null,2))"
+    cp -R ".vivari/packages/$crate/pkg-node" "$cache/$crate"
+  done
+  touch "$cache/done"
+fi
+
+# The harness runs the real npm CLI inside the VM from this vendored tree.
+rm -rf /tmp/vv-vendor && mkdir -p /tmp/vv-vendor
+(cd /tmp/vv-vendor && npm install npm@10.9.2 --no-save --no-audit --no-fund --silent)
+
+node scripts/build-starter-snapshot.mjs
+test -s public/snapshots/nuxt-minimal.vvsnap
+
+# On Vercel, Nitro picks its vercel preset by itself.
+npx nuxt build

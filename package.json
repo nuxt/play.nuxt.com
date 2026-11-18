@@ -7,7 +7,8 @@
     "build": "nuxt build",
     "preview": "node .output/server/index.mjs",
     "postinstall": "nuxt prepare && cp node_modules/@vivari/core/dist/assets/sw.js public/sw.js && rm -rf public/assets && cp -r node_modules/@vivari/core/dist/assets public/assets",
-    "snapshot": "node scripts/build-starter-snapshot.mjs"
+    "snapshot": "node scripts/build-starter-snapshot.mjs",
+    "build:vercel": "bash scripts/vercel-build.sh"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.156",
@@ -19,5 +20,9 @@
     "typescript": "^6.0.0",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
+  },
+  "packageManager": "pnpm@12.0.0",
+  "engines": {
+    "node": "24.x"
   }
 }

@@ -53,11 +53,16 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` comes from `vendor/vivari-core-1.3.2-pr46-coep.tgz`, built from
+`@vivari/core` comes from `vendor/vivari-core-1.3.2-pr46-coep-importquery.tgz`, built from
 [maitrungduc1410/vivari#46](https://github.com/maitrungduc1410/vivari/pull/46):
 without that fix Nuxt never renders in Vivari. It also carries the
 [`fix/preview-redirect-coep`](https://github.com/atinux/vivari/tree/fix/preview-redirect-coep)
-fix, without which the preview stays blank in Safari and on iOS.
+fix, without which the preview stays blank in Safari and on iOS, and a loader fix
+that gives `import("file:///…?query")` its own module instance, as Node does.
+Without it, editing `nuxt.config.ts` prints "saved without changing config" and is
+never applied, because @nuxt/kit reloads the config with a `?_N` query. The process,
+kernel and debugger workers in it were renamed (`-brACfj9D`) because `/assets/**`
+is served immutable.
 
 ```sh
 pnpm install            # postinstall copies sw.js and the SDK's assets into public/

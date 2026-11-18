@@ -49,5 +49,10 @@ rm -rf /tmp/vv-vendor && mkdir -p /tmp/vv-vendor
 node scripts/build-starter-snapshot.mjs
 test -s public/snapshots/nuxt-minimal.vvsnap
 
+# public/sw.js and public/assets/ are gitignored copies from the SDK. postinstall
+# makes them, but Vercel skips the install when the lockfile and its build cache
+# match, and then the deployment serves the SPA fallback for every worker.
+pnpm copy:sdk
+
 # On Vercel, Nitro picks its vercel preset by itself.
 npx nuxt build

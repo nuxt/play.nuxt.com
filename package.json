@@ -6,7 +6,8 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "preview": "node .output/server/index.mjs",
-    "postinstall": "nuxt prepare && cp node_modules/@vivari/core/dist/assets/sw.js public/sw.js && rm -rf public/assets && cp -r node_modules/@vivari/core/dist/assets public/assets",
+    "postinstall": "nuxt prepare && pnpm copy:sdk",
+    "copy:sdk": "cp node_modules/@vivari/core/dist/assets/sw.js public/sw.js && rm -rf public/assets && cp -r node_modules/@vivari/core/dist/assets public/assets",
     "snapshot": "node scripts/build-starter-snapshot.mjs",
     "build:vercel": "bash scripts/vercel-build.sh"
   },

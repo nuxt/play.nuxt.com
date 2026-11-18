@@ -1,0 +1,69 @@
+# play.nuxt.com spike
+
+A Nuxt + Nuxt UI playground that runs **Nuxt's minimal starter on the latest Nuxt
+entirely in the browser**, with [`@vivari/core`](https://github.com/maitrungduc1410/vivari)
+as the in-browser Node runtime. No server runs the user's app and nothing is
+installed at load: the starter, `node_modules` included, is restored from a
+snapshot, then `nuxt dev` starts and the preview shows the app.
+
+## How it works
+
+- `starter/`: Nuxt's official minimal starter (`gh:nuxt/starter#v4`) with one change:
+  `devtools: { enabled: false }` (DevTools cost ~1.5 s per cold start; users can turn it back on).
+- `scripts/build-starter-snapshot.mjs`: installs the starter with Vivari's own npm
+  inside its VM (headless, in Node), so the wasm32 bindings the browser needs are
+  picked, and packs it with the op `vivari.restore()` reads. It writes
+  `nuxt-minimal-full.vvsnap` (38.9 MB, 12,315 files) and the default
+  `nuxt-minimal.vvsnap`, pruned of type declarations, source maps and package docs
+  (31.5 MB, 7,207 files; `PRUNE=0` skips it). `WARM=1` also runs `nuxt dev` once so
+  `.nuxt` and Vite's cache ship in it; that measured no faster.
+- `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while
+  the VM boots, restores it to `/home/user/app`, runs
+  `node node_modules/nuxt/bin/nuxt.mjs dev` (no npm), points the preview at port
+  3000, and times every step.
+- `app/app.vue`: the Nuxt UI shell: files, editor (saves into the VM, Vite HMR
+  updates the preview), preview, terminal, cold-start timings, and Share (the
+  files changed from the starter, gzipped into the URL hash).
+
+Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
+snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by
+default: it makes the restore 12x slower in exchange for memory), `?nocache`
+fetches the snapshot without the HTTP cache (a first visit).
+
+## Cold start (production build, headless Chromium in an Amp orb, 3 runs each)
+
+| Variant | Restore | `nuxt dev` → port | Hydrate | Total to hydrated |
+|---|---|---|---|---|
+| Starter as published (DevTools on), VFS compression on | 7.1–7.2 s | 11.9–12.6 s | 1.6–1.8 s | 21.3–21.8 s |
+| DevTools off | 7.1–7.2 s | 11.3–12.4 s | 0.7–0.8 s | 19.7–20.8 s |
+| DevTools off + pruned | 6.0 s | 11.2–11.9 s | 0.7–1.1 s | 18.6–19.3 s |
+| **DevTools off + pruned + no VFS compression (default)** | **0.4–0.5 s** | 11.4–12.0 s | 0.7–0.9 s | **13.2–13.8 s** |
+
+The snapshot is served from the same machine, so downloads took ~0.4 s; over a real
+network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restore.
+
+## Setup
+
+`@vivari/core` comes from `vendor/vivari-core-1.3.2-pr46.tgz`, built from
+[maitrungduc1410/vivari#46](https://github.com/maitrungduc1410/vivari/pull/46):
+without that fix Nuxt never renders in Vivari.
+
+```sh
+pnpm install            # postinstall copies sw.js and the SDK's assets into public/
+VIVARI_DIR=~/proto/vivari node scripts/build-starter-snapshot.mjs           # needs Vivari's repo + Wasm built
+VIVARI_DIR=~/proto/vivari WARM=1 node scripts/build-starter-snapshot.mjs
+pnpm build && node .output/server/index.mjs
+scripts/bench-cold-start.sh http://localhost:3000 3
+```
+
+Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` (see `nuxt.config.ts`).
+
+## Known issues found
+
+- `@vivari/core` 1.3.2 creates its workers from `new URL("/assets/…", import.meta.url)`,
+  which resolves to the site root, so the SDK's `dist/assets/` has to be served at
+  `/assets/` (the postinstall copies it to `public/assets`).
+- The snapshot generator imports Vivari's repository-internal Node harness
+  (`scripts/lib/spike-harness.mjs`); there is no public API to build a snapshot
+  outside a browser yet.

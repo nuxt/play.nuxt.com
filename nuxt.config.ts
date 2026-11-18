@@ -1,0 +1,31 @@
+// Cross-origin isolation is what gives Vivari SharedArrayBuffer + Atomics.wait.
+// Every response needs it, including Vite's own dev responses (the SDK's nested
+// worker scripts are refused without COEP), hence both routeRules and vite.server.
+const isolation = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp'
+}
+
+export default defineNuxtConfig({
+  modules: ['@nuxt/ui'],
+  ssr: false,
+  devtools: { enabled: false },
+  css: ['~/assets/css/main.css'],
+  compatibilityDate: '2026-11-01',
+  app: {
+    head: { title: 'Nuxt Playground (spike)' }
+  },
+  routeRules: {
+    '/**': { headers: isolation },
+    // The SDK's preview Service Worker controls the whole origin.
+    '/sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
+    '/snapshots/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } }
+  },
+  vite: {
+    server: { headers: isolation },
+    // The SDK starts its workers with new URL(..., import.meta.url); pre-bundling
+    // would move the module away from its assets.
+    optimizeDeps: { exclude: ['@vivari/core'] },
+    worker: { format: 'es' }
+  }
+})

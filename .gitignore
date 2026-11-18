@@ -1,0 +1,9 @@
+node_modules
+.nuxt
+.output
+.data
+public/sw.js
+public/snapshots/*.vvsnap
+# @vivari/core 1.3.2 resolves its workers from the site root (/assets/…), see postinstall
+public/assets
+public/snapshots/nuxt-minimal-devtools.*

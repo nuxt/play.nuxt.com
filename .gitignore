@@ -8,3 +8,4 @@ public/snapshots/*.vvsnap
 public/assets
 public/snapshots/nuxt-minimal-devtools.*
 .vivari
+public/snapshots/nuxt-minimal-full.*

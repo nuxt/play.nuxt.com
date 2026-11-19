@@ -94,10 +94,16 @@ const terminalOpen = ref(true)
       <UDashboardPanel id="code" resizable :default-size="55" :min-size="30" :max-size="75" :class="view !== 'code' && 'max-lg:hidden'">
         <UDashboardNavbar :toggle="false">
           <template #left>
-            <a href="https://nuxt.com" aria-label="Nuxt home">
-              <NuxtLogo class="h-6 w-auto" />
-            </a>
-            <h1 class="text-lg text-highlighted">Playground</h1>
+            <!-- The wordmark sits on the logo's bottom edge, its caps 3/4 of the logo's
+                 height: baseline alignment and a matching cap height make one lockup.
+                 leading-0 keeps the title's descenders out of the height, so the
+                 navbar centers the logo itself. -->
+            <div class="flex items-baseline gap-1.5 me-1">
+              <a href="https://nuxt.com" aria-label="Nuxt home">
+                <NuxtLogo class="h-5 w-auto" />
+              </a>
+              <h1 class="text-[21px] leading-0 text-highlighted">Playground</h1>
+            </div>
             <UBadge variant="subtle" color="neutral" label="Spike" class="max-sm:hidden" />
             <UBadge variant="subtle" :color="phaseBadge.color" :icon="phaseBadge.icon" :ui="phaseBadge.ui" class="max-sm:hidden" data-testid="phase">
               {{ phaseLabel[phase] }}<template v-if="phase === 'ready' && timings.hydrated"> in {{ fmt(timings.hydrated) }}</template>
@@ -125,7 +131,7 @@ const terminalOpen = ref(true)
           <template #right>
             <UTabs v-model="view" :items="views" :content="false" color="neutral" size="xs" class="lg:hidden" />
             <UColorModeButton />
-            <UButton icon="i-lucide-share-2" label="Share Playground" :ui="{ label: 'max-sm:sr-only' }" :disabled="phase === 'error'" @click="share" />
+            <UButton icon="i-lucide-share-2" label="Share" color="neutral" :ui="{ label: 'max-sm:sr-only' }" :disabled="phase === 'error'" @click="share" />
           </template>
         </UDashboardNavbar>
 

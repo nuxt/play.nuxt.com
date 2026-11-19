@@ -27,6 +27,11 @@
   }
 }
 
+/* Nuxt UI's 4rem header is too tall next to the codelet editor. */
+:root {
+  --ui-header-height: 3rem;
+}
+
 .dark {
   color-scheme: dark;
   --ui-bg: var(--ui-color-neutral-950);

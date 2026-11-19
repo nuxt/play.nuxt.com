@@ -91,6 +91,42 @@ const stepColor: Record<StepState, string> = {
 }
 
 const terminalOpen = ref(true)
+
+// The terminal's height, dragged from its top edge as the panels' widths are from
+// theirs, and kept across reloads like them. Double-click resets it.
+const TERMINAL_HEIGHT = { default: 288, min: 120, key: 'playground-terminal-height' }
+const terminalPanel = ref<HTMLElement | null>(null)
+const terminalHeight = ref(Number(localStorage.getItem(TERMINAL_HEIGHT.key)) || TERMINAL_HEIGHT.default)
+const terminalDragging = ref(false)
+// Up to the height the panel leaves the preview, which its max-height also enforces.
+function setTerminalHeight(height: number) {
+  const max = terminalPanel.value!.parentElement!.clientHeight - 160
+  terminalHeight.value = Math.round(Math.max(TERMINAL_HEIGHT.min, Math.min(height, max)))
+  localStorage.setItem(TERMINAL_HEIGHT.key, String(terminalHeight.value))
+}
+function onTerminalResizeStart(e: PointerEvent) {
+  const handle = e.currentTarget as HTMLElement
+  const startY = e.clientY
+  const startHeight = terminalPanel.value!.getBoundingClientRect().height
+  // The capture keeps the drag on the handle while the pointer crosses the preview.
+  handle.setPointerCapture(e.pointerId)
+  terminalDragging.value = true
+  const move = (ev: PointerEvent) => setTerminalHeight(startHeight + startY - ev.clientY)
+  const end = () => {
+    terminalDragging.value = false
+    handle.removeEventListener('pointermove', move)
+  }
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('pointerup', end, { once: true })
+  handle.addEventListener('pointercancel', end, { once: true })
+}
+function onTerminalResizeKey(e: KeyboardEvent) {
+  const step = e.shiftKey ? 64 : 16
+  if (e.key === 'ArrowUp') setTerminalHeight(terminalHeight.value + step)
+  else if (e.key === 'ArrowDown') setTerminalHeight(terminalHeight.value - step)
+  else return
+  e.preventDefault()
+}
 </script>
 
 <template>
@@ -176,7 +212,16 @@ const terminalOpen = ref(true)
           </div>
         </div>
 
-        <div class="shrink-0 border-t border-default flex flex-col" :class="terminalOpen ? 'h-72' : ''">
+        <div
+          ref="terminalPanel" class="relative shrink-0 border-t border-default flex flex-col max-h-[calc(100%-10rem)]"
+          :style="terminalOpen ? { height: `${terminalHeight}px` } : undefined" :data-dragging="terminalDragging"
+        >
+          <div
+            v-if="terminalOpen" role="separator" aria-orientation="horizontal" aria-label="Resize terminal" aria-controls="terminal"
+            :aria-valuenow="terminalHeight" :aria-valuemin="TERMINAL_HEIGHT.min" tabindex="0"
+            class="absolute inset-x-0 -top-1.5 h-3 z-10 touch-none select-none cursor-ns-resize focus-visible:outline-none focus-visible:after:absolute focus-visible:after:inset-x-0 focus-visible:after:top-1/2 focus-visible:after:h-0.5 focus-visible:after:bg-primary"
+            @pointerdown="onTerminalResizeStart" @keydown="onTerminalResizeKey" @dblclick="setTerminalHeight(TERMINAL_HEIGHT.default)"
+          />
           <button
             type="button" class="h-10 shrink-0 flex items-center gap-2 px-4 text-sm font-medium text-highlighted hover:bg-elevated/50 focus-visible:outline-primary"
             :class="terminalOpen && 'border-b border-default'" :aria-expanded="terminalOpen" aria-controls="terminal" @click="terminalOpen = !terminalOpen"

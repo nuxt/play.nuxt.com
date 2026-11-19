@@ -41,7 +41,8 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   (`vivari.fs.watch` reports only the page's writes).
 - `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
-  (search, category, icons, Official badge). Installed is read from `package.json`
+  (search, category, icons, Official badge; without a category, official modules
+  come first). Installed is read from `package.json`
   and `nuxt.config.ts`. Install runs `pnpm add <pkg>` in the VM and then adds it
   to `modules` with magicast, as `nuxi module add` does; the config edit restarts
   `nuxt dev` with the module. Uninstall runs `pnpm remove` and removes it again.

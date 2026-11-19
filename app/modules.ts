@@ -276,10 +276,14 @@ const HTML = /* html */ `<!doctype html>
         (!q || [m.name, m.npm, m.description, m.category].some((s) => s.toLowerCase().includes(q))));
       const installed = shown.filter((m) => state.installed.includes(m.npm));
       const rest = shown.filter((m) => !state.installed.includes(m.npm));
+      // Without a category, Nuxt's own modules come before the community's.
+      const official = c ? [] : rest.filter((m) => m.type === "official");
+      const others = rest.filter((m) => !official.includes(m));
       const nodes = [];
       // As VS Code's Extensions view: what the project has first, then the rest by downloads.
       if (installed.length) nodes.push(el("div", "heading", "Installed · " + installed.length), ...installed.map(card));
-      if (rest.length) nodes.push(el("div", "heading", (q || c ? "Results · " : "Popular · ") + rest.length), ...rest.map(card));
+      if (official.length) nodes.push(el("div", "heading", "Official · " + official.length), ...official.map(card));
+      if (others.length) nodes.push(el("div", "heading", (q || c ? "Results · " : "Popular · ") + others.length), ...others.map(card));
       list.replaceChildren(...(nodes.length ? nodes : [el("p", "msg", "No module matches.")]));
     };
 

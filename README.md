@@ -29,8 +29,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   `nuxt dev` answers), terminal, and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash). The workbench's in-memory
   `FileSystem` and the VM's project directory are synced both ways in
-  `usePlayground.ts`: edits reach the VM 300 ms after the last keystroke (Vite HMR
-  updates the preview), and the VM's own changes come back through `vivari.fs.watch`.
+  `usePlayground.ts`: an edit reaches the VM when the file is saved with Ctrl+S or
+  Cmd+S (Vite HMR updates the preview), and its tab shows VS Code's unsaved dot until
+  then; created, deleted and renamed files go right away, and the VM's own changes
+  come back through `vivari.fs.watch`.
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by

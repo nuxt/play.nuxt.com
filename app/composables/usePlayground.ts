@@ -71,6 +71,7 @@ export function usePlayground() {
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
   let devProcess: VivariProcess | null = null
+  let vmSync: ReturnType<typeof sync> | null = null
   // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
   const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
@@ -144,7 +145,7 @@ export function usePlayground() {
       }
       const { FileSystem } = await codelet
       fs.value = new FileSystem(Object.fromEntries(Object.entries(seed).map(([p, c]) => [`/${p}`, c])))
-      sync(vivari, fs.value)
+      vmSync = sync(vivari, fs.value)
 
       phase.value = 'starting'
       vivari.attachPreview(iframe)
@@ -186,11 +187,12 @@ export function usePlayground() {
     }, 100)
   }
 
-  // Keeps the editor's FileSystem and the VM's directory the same, both ways. Edits
-  // reach the VM 300 ms after the last change to a path, so Vite's HMR sees whole
-  // edits; the VM's own changes (nuxt, the terminal) come back through its watcher.
-  // `synced` is what the VM holds for each file as far as the editor knows, which
-  // is how a watcher event the editor's own write caused is told apart.
+  // Keeps the editor's FileSystem and the VM's directory the same, both ways. An
+  // edit reaches the VM when its file is saved (Mod-S); a created, deleted or renamed
+  // path goes 300 ms after its last change. The VM's own changes (nuxt, the terminal)
+  // come back through its watcher. `synced` is what the VM holds for each file as far
+  // as the editor knows: a file is unsaved while its text differs from it, and a
+  // watcher event the editor's own write caused is told apart by it.
   function sync(vm: VivariInstance, files: FileSystem) {
     const synced = new Map(files.files().map(p => [p, files.read(p)]))
     const pending = new Map<string, ReturnType<typeof setTimeout>>()
@@ -212,7 +214,8 @@ export function usePlayground() {
       }
     }
     files.onDidChange((changes) => {
-      for (const { path } of changes) {
+      for (const { type, path } of changes) {
+        if (type === 'changed' && files.stat(path) === 'file') continue // waits for a save
         clearTimeout(pending.get(path))
         pending.set(path, setTimeout(() => toVM(path).catch(e => console.error('[sync] to VM', path, e)), 300))
       }
@@ -227,6 +230,7 @@ export function usePlayground() {
       } else if (stats.isDirectory()) {
         if (!files.exists(path)) files.createDirectory(path)
       } else {
+        if (synced.has(path) && !isSaved(path)) return // the editor's unsaved edit wins
         const text = toText(path, await vm.fs.readFile(APP_DIR + path))
         if (synced.get(path) === text || pending.has(path)) return
         synced.set(path, text)
@@ -244,6 +248,14 @@ export function usePlayground() {
         fromVM(rel).catch(e => console.error('[sync] from VM', rel, e))
       }, 50))
     })
+
+    function isSaved(path: string) {
+      return !files.exists(path) || files.stat(path) !== 'file' || synced.get(path) === files.read(path)
+    }
+    return {
+      isSaved,
+      save: (path: string) => toVM(path).catch(e => console.error('[sync] to VM', path, e))
+    }
   }
 
   async function shareUrl() {
@@ -261,5 +273,9 @@ export function usePlayground() {
     return url.toString()
   }
 
-  return { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl }
+  // What the workbench saves with Mod-S, and whether a file has nothing left to save.
+  const save = (path: string) => vmSync?.save(path)
+  const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
+
+  return { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl, save, isSaved }
 }

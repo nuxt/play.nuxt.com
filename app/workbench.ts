@@ -1,5 +1,5 @@
 // codelet's workbench, imported dynamically by app.vue so it loads while the VM boots.
-import { defineExtension } from 'codelet/extensions'
+import { defineExtension, type Uri } from 'codelet/extensions'
 import { html } from 'codelet/extensions/lsp/html'
 import { json } from 'codelet/extensions/lsp/json'
 import { typescript } from 'codelet/extensions/lsp/typescript'
@@ -45,15 +45,35 @@ function currentTheme() {
   return theme
 }
 
+export interface SaveTarget {
+  /** Sends a file's text to the VM, where nuxt dev picks it up. */
+  save: (path: string) => void
+  /** Whether a file holds what the VM holds. */
+  isSaved: (path: string) => boolean
+}
+
 /** Mounts the workbench over `files`; returns its teardown. */
-export function mountWorkbench(parent: HTMLElement, files: FileSystem) {
-  // Every change is already on its way to the VM and the preview, so nothing is ever
-  // unsaved: without this, each edited tab wears the unsaved dot and asks before closing.
-  const autosave = defineExtension({
-    manifest: { name: 'autosave' },
-    activate(context, _vscode, codelet) {
+export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget) {
+  // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab
+  // and in the explorer. That is a decoration rather than codelet's own unsaved dot:
+  // in codelet 0.2.0, deleting a selection in a tab it holds unsaved loops the editor
+  // between the old and new text forever, so every write is marked saved there, as
+  // before. A file is unsaved while its text differs from the VM's, which also covers
+  // the VM's own changes coming back and an undo to the saved text.
+  let refresh: (paths: string[]) => void = () => {}
+  const unsaved = defineExtension({
+    manifest: { name: 'unsaved' },
+    activate(context, vscode, codelet) {
+      const changed = new vscode.EventEmitter<Uri[]>()
+      refresh = paths => changed.fire(paths.map(p => vscode.Uri.file(p)))
+      const mark = new vscode.FileDecoration('●', `Unsaved: press ${/mac|iphone|ipad/i.test(navigator.platform) ? '⌘S' : 'Ctrl+S'} to save`, new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'))
+      context.subscriptions.push(changed, vscode.window.registerFileDecorationProvider({
+        onDidChangeFileDecorations: changed.event,
+        provideFileDecoration: uri => vm.isSaved(uri.path) ? undefined : mark
+      }))
       const off = files.onDidChange(changes => queueMicrotask(() => {
         for (const { type, path } of changes) if (type !== 'deleted') codelet.workspace.markSaved(path)
+        refresh(changes.map(c => c.path))
       }))
       context.subscriptions.push({ dispose: off })
     }
@@ -67,7 +87,11 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem) {
     fs: files,
     open: ['/app/app.vue'],
     theme: currentTheme(),
-    extensions: [autosave, search, html(), json(), ...ts]
+    onSave: (path) => {
+      vm.save(path)
+      refresh([path])
+    },
+    extensions: [unsaved, search, html(), json(), ...ts]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))

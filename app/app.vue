@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl } = usePlayground()
+const { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -22,7 +22,7 @@ let destroyWorkbench: (() => void) | undefined
 watch(fs, async (files) => {
   if (!files || destroyWorkbench) return
   const { mountWorkbench } = await workbenchModule
-  destroyWorkbench = mountWorkbench(workbenchEl.value!, files)
+  destroyWorkbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved })
 })
 onBeforeUnmount(() => destroyWorkbench?.())
 

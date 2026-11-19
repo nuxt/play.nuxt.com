@@ -4,7 +4,7 @@ node_modules
 .data
 public/sw.js
 public/snapshots/*.vvsnap
-# @vivari/core 1.3.3 resolves its workers from the site root (/assets/…), see postinstall
+# @vivari/core 1.3.4 resolves its workers from the site root (/assets/…), see postinstall
 public/assets
 # The VM's npm, pnpm and SQLite Wasm, see scripts/vercel-build.sh
 public/vendor

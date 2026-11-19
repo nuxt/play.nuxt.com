@@ -4,11 +4,11 @@
 # file. Also works locally (it only installs Rust and wasm-pack when missing).
 #
 # The snapshot generator boots Vivari's Node harness from a checkout of the
-# release @vivari/core comes from (1.3.3 carries #46, without which Nuxt never renders).
+# release @vivari/core comes from (#46, in it since 1.3.3, is what makes Nuxt render).
 set -euo pipefail
 
 VIVARI_REPO=${VIVARI_REPO:-https://github.com/maitrungduc1410/vivari}
-VIVARI_REF=${VIVARI_REF:-v1.3.3}
+VIVARI_REF=${VIVARI_REF:-v1.3.4}
 export VIVARI_DIR="$PWD/.vivari"
 
 rm -rf .vivari

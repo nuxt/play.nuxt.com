@@ -3,3 +3,4 @@ allowBuilds:
   vue-demi: true
 minimumReleaseAgeExclude:
   - '@nuxt/ui@4.13.0'
+  - '@vivari/core@1.3.4'

@@ -76,21 +76,18 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` comes from `vendor/vivari-core-1.3.3-importquery-webstreams.tgz`: the npm
-release 1.3.3 (which has [#46](https://github.com/maitrungduc1410/vivari/pull/46),
-without which Nuxt never renders, and [#47](https://github.com/maitrungduc1410/vivari/pull/47),
-without which the preview stays blank in Safari and on iOS) plus a loader fix that
-is not released yet ([#49](https://github.com/maitrungduc1410/vivari/pull/49)): it gives `import("file:///…?query")` its own module instance,
-as Node does. Without it, editing `nuxt.config.ts` prints "saved without changing
-config" and is never applied, because @nuxt/kit reloads the config with a `?_N`
-query. It also gives the web streams a process builds the closed-promise
-`stream.finished()` reads, and `performance.markResourceTiming` (Vivari's
-`packages/runtime/web-globals.js`, not upstream yet): without them pnpm 11's
-registry client (undici's fetch) aborted every response, so each `pnpm add` waited
-minutes on pnpm's retries. Both fixes are applied to the built `process-worker`, and
-the process, kernel and debugger workers that reference it were renamed
-(`-nkykPxt4`) because `/assets/**` is served immutable. Once the fixes ship
-upstream, depend on the npm release instead.
+`@vivari/core` comes from npm. 1.3.4 is the first release with every fix the
+playground needs, all found while bringing Nuxt up in it:
+[#46](https://github.com/maitrungduc1410/vivari/pull/46) (without it Nuxt never renders),
+[#47](https://github.com/maitrungduc1410/vivari/pull/47) (the preview stays blank in
+Safari and on iOS), [#49](https://github.com/maitrungduc1410/vivari/pull/49)
+(`import("file:///…?query")` gets its own module instance, as in Node; without it,
+editing `nuxt.config.ts` prints "saved without changing config" and is never applied,
+because @nuxt/kit reloads the config with a `?_N` query) and
+[#50](https://github.com/maitrungduc1410/vivari/pull/50) (web streams carry the
+closed-promise `stream.finished()` reads, and `performance.markResourceTiming` exists;
+without them pnpm 11's registry client, undici's fetch, aborted every response, so each
+`pnpm add` waited minutes on pnpm's retries).
 
 ```sh
 pnpm install            # postinstall copies sw.js and the SDK's assets into public/
@@ -104,7 +101,7 @@ scripts/bench-cold-start.sh http://localhost:3000 3
 
 The Vercel project is linked to this repository (Git integration), so every push
 deploys. `vercel.json` sets the build command to `pnpm build:vercel`
-(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.3`,
+(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.4`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates the snapshot into `public/snapshots/`, and
 runs `nuxt build`, so the snapshot ships as a same-origin static file. pnpm 12
@@ -123,7 +120,7 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
   "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
   the image needs another provider.
 
-- `@vivari/core` 1.3.3 creates its workers from `new URL("/assets/…", import.meta.url)`,
+- `@vivari/core` 1.3.4 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at
   `/assets/` (the postinstall copies it to `public/assets`).
 - The snapshot generator imports Vivari's repository-internal Node harness

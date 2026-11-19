@@ -12,7 +12,8 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   `devtools: { enabled: false }` (DevTools cost ~1.5 s per cold start; users can turn it back on).
 - `scripts/build-starter-snapshot.mjs`: installs the starter with pnpm inside
   Vivari's VM (headless, in Node), so the wasm32 bindings the browser needs are
-  picked, and packs it with the op `vivari.restore()` reads into
+  picked, shrinks the shared memory rolldown's binding asks for (1 GiB growing to
+  4 GiB, of which iOS Safari fits two per tab) to 250 MiB growing to 1 GiB, and packs it with the op `vivari.restore()` reads into
   `nuxt-minimal.vvsnap`, pruned of type declarations, source maps and package docs
   (33.2 MB, 7,306 files). pnpm runs with the store and cache the terminal's pnpm
   uses, inside `node_modules`, and the snapshot keeps the store's index and the

@@ -92,6 +92,26 @@ if (!h.kernel.exists(`${DIR}/node_modules/.pnpm/node_modules/@rolldown/binding-w
   console.log("@rolldown/binding-wasm32-wasi is missing from node_modules/.pnpm");
   process.exit(1);
 }
+// That binding asks for a 1 GiB shared Wasm memory that can grow to 4 GiB, once per
+// process that loads rolldown. iOS Safari gives a tab about two of those: the third
+// throws "Out of memory", which rolldown reports as "Cannot find native binding".
+// Measured in iOS 26.5's Safari, six fit at 250 MiB (napi-rs's default) growing to
+// 1 GiB, and `nuxt build` of the starter stays within the 250 MiB. The file is
+// rewritten in place, so the store's hard link to it gets the same bytes.
+const shrunk = await h.kernel.start("node", ["-e", `
+  const fs = require("fs");
+  const pnpm = "node_modules/.pnpm";
+  for (const id of fs.readdirSync(pnpm).filter((id) => id.startsWith("@rolldown+binding-wasm32-wasi@"))) {
+    const file = pnpm + "/" + id + "/node_modules/@rolldown/binding-wasm32-wasi/rolldown-binding.wasi.cjs";
+    const from = "new WebAssembly.Memory({\\n  initial: 16384,\\n  maximum: 65536,\\n";
+    const source = fs.readFileSync(file, "utf8");
+    if (!source.includes(from)) throw new Error(file + " no longer asks for 16384 pages growing to 65536");
+    fs.writeFileSync(file, source.replace(from, "new WebAssembly.Memory({\\n  initial: 4000,\\n  maximum: 16384,\\n"));
+    console.log(id + ": shared memory 4000 pages, up to 16384");
+  }
+`], { cwd: DIR, env: pnpmEnv, capture: true });
+console.log(((shrunk.stdout || "") + (shrunk.stderr || "")).trim());
+if (shrunk.code !== 0) process.exit(1);
 
 // The default snapshot drops what nothing reads while `nuxt dev` runs: type
 // declarations, source maps and package docs. Licenses stay.

@@ -266,6 +266,11 @@ export function usePlayground() {
       }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
+      // The VM's fetch is the browser's, and Google Fonts' and Fontshare's APIs send no
+      // CORS headers: @nuxt/fonts (in @nuxt/ui) reaches them through unifont's proxy,
+      // which it only picks by itself in a browser tab or a WebContainer. Nuxt reads
+      // ~/.nuxtrc under the project's own config, which can still set fonts.apiBase.
+      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\n')
       // Not awaited: nothing before the first pnpm command needs it.
       const linked = vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
         if (await linker.exit) console.error('[pnpm store]', await linker.output.text())

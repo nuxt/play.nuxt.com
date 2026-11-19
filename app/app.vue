@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { phase, error, timings, download, logs, previewUrl, serving, fs, project, start, shareUrl, save, isSaved } = usePlayground()
+const { phase, error, timings, download, logs, previewUrl, previewPath, serving, fs, project, start, openPreview, popOutPreview, shareUrl, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -51,6 +51,18 @@ const phaseBadge = computed(() => phase.value === 'ready'
     : { color: 'warning' as const, icon: 'i-lucide-loader-circle', ui: { leadingIcon: 'motion-safe:animate-spin' } })
 
 const views = [{ label: 'Code', value: 'code' }, { label: 'Preview', value: 'preview' }]
+
+// The address bar: the preview's path, which Enter navigates to. It follows the
+// preview's own navigations, and drops what was typed on blur.
+const addressPath = ref(previewPath.value)
+watch(previewPath, (path) => { addressPath.value = path })
+function goTo() {
+  const path = addressPath.value.trim()
+  openPreview(path.startsWith('/') ? path : `/${path}`)
+}
+const previewLive = computed(() => phase.value === 'ready' && serving.value)
+// Mobile shows the preview in a phone-width frame.
+const device = ref<'desktop' | 'mobile'>('desktop')
 
 const fmt = (ms?: number) => ms === undefined ? '…' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1)
@@ -164,12 +176,44 @@ function onTerminalResizeKey(e: KeyboardEvent) {
       </UDashboardPanel>
 
       <UDashboardPanel id="preview" :class="view !== 'preview' && 'max-lg:hidden'">
-        <UDashboardNavbar :toggle="false">
+        <UDashboardNavbar :toggle="false" :ui="{ left: 'flex-1', right: 'gap-1' }">
           <template #left>
-            <h2 class="text-lg text-highlighted max-lg:hidden">Preview</h2>
-            <span class="font-mono text-sm text-muted max-sm:hidden">localhost:3000</span>
+            <h2 class="sr-only">Preview</h2>
+            <!-- An address bar, after the one nuxt.com's templates frame their demos with:
+                 whether the server answers, its host, then the path to edit. -->
+            <form class="flex-1 min-w-0 max-w-xl flex items-center gap-1 h-8 px-2.5 rounded-md bg-elevated/50 focus-within:ring-2 focus-within:ring-inverted" @submit.prevent="goTo">
+              <span class="size-2 shrink-0 rounded-full" :class="previewLive ? 'bg-success' : 'bg-(--ui-text-dimmed)'" :title="previewLive ? 'Live' : 'Not running'">
+                <span class="sr-only">{{ previewLive ? 'Live' : 'Not running' }}</span>
+              </span>
+              <span class="font-mono text-sm text-muted ps-1 max-sm:hidden">localhost:3000</span>
+              <UInput
+                v-model="addressPath" variant="none" size="sm" aria-label="Preview path" spellcheck="false" autocomplete="off"
+                :disabled="!previewLive" class="flex-1 min-w-0" :ui="{ base: 'px-0 font-mono text-highlighted' }"
+                @blur="addressPath = previewPath"
+              />
+            </form>
           </template>
           <template #right>
+            <UTooltip text="Reload from the server">
+              <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="sm" aria-label="Reload preview" :disabled="!previewLive" @click="openPreview()" />
+            </UTooltip>
+            <div class="flex items-center max-sm:hidden" role="group" aria-label="Preview width">
+              <UTooltip text="Desktop">
+                <UButton
+                  icon="i-lucide-monitor" color="neutral" :variant="device === 'desktop' ? 'soft' : 'ghost'" size="sm"
+                  aria-label="Desktop width" :aria-pressed="device === 'desktop'" @click="device = 'desktop'"
+                />
+              </UTooltip>
+              <UTooltip text="Mobile">
+                <UButton
+                  icon="i-lucide-smartphone" color="neutral" :variant="device === 'mobile' ? 'soft' : 'ghost'" size="sm"
+                  aria-label="Mobile width" :aria-pressed="device === 'mobile'" @click="device = 'mobile'"
+                />
+              </UTooltip>
+            </div>
+            <UTooltip text="Open in a new tab">
+              <UButton icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" size="sm" aria-label="Open preview in a new tab" :disabled="!previewLive" @click="popOutPreview" />
+            </UTooltip>
             <UTabs v-model="view" :items="views" :content="false" color="neutral" size="xs" class="lg:hidden" />
             <UColorModeButton />
             <UButton icon="i-lucide-share-2" label="Share" color="neutral" :ui="{ label: 'max-sm:sr-only' }" :disabled="phase === 'error'" @click="share" />
@@ -185,8 +229,13 @@ function onTerminalResizeKey(e: KeyboardEvent) {
              with no body styles renders on the iframe's white, and one that sets
              color-scheme: dark differs from the iframe's light, so the browser paints it an
              opaque dark canvas. -->
-        <div class="relative flex-1 min-h-0">
-          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]" />
+        <div class="relative flex-1 min-h-0" :class="device === 'mobile' && 'sm:bg-muted'">
+          <!-- 390 px is an iPhone's CSS width. Below sm, where the toggles hide, the
+               preview is about that wide already. -->
+          <iframe
+            ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]"
+            :class="device === 'mobile' && 'sm:inset-y-4 sm:mx-auto sm:w-[390px] sm:max-w-[calc(100%-2rem)] sm:h-[calc(100%-2rem)] sm:rounded-lg sm:ring sm:ring-default'"
+          />
           <!-- Stays up on error too, so the failed step shows where the start stopped. -->
           <div v-if="phase !== 'ready' && phase !== 'rendering'" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
             <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">

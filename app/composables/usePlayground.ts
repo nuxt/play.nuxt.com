@@ -148,6 +148,9 @@ export function usePlayground() {
   const previewUrl = ref<string | null>(null)
   // Whether port 3000 answers: false once nuxt dev stops, until it serves again.
   const serving = ref(false)
+  // The path, query and hash the preview shows, as the app sees them (no /preview/3000).
+  const previewPath = ref('/')
+  let frame: HTMLIFrameElement | null = null
   // The editor's copy of the project, keyed by `/`-rooted paths inside APP_DIR.
   const fs = shallowRef<FileSystem | null>(null)
   // The starter as restored, for Share, keyed like share links: no leading slash.
@@ -242,7 +245,10 @@ export function usePlayground() {
       vmSync = sync(vivari, fs.value)
 
       phase.value = 'starting'
+      frame = iframe
       vivari.attachPreview(iframe)
+      relayToPopouts(vivari)
+      trackPreviewPath(iframe)
       vivari.on('port', (port, kind) => {
         if (port === PORT && kind === 'close') serving.value = false
       })
@@ -254,10 +260,7 @@ export function usePlayground() {
           // nuxt dev reports ready more than once while it starts; only a server that
           // stopped and came back (restarted from the terminal) reloads the preview,
           // on the page it was showing.
-          if (stopped) {
-            const at = iframe.contentWindow?.location.href
-            iframe.src = at?.startsWith('http') ? at : url
-          }
+          if (stopped) openPreview()
           return
         }
         mark('serverReady')
@@ -320,6 +323,53 @@ export function usePlayground() {
         clearInterval(timer)
       }
     }, 100)
+  }
+
+  // The frame is same-origin, so its location is readable: on each load, and on each
+  // client-side navigation (Vue Router's pushState), which the Navigation API reports.
+  // A load is at /preview/3000/<path>; the app's router, whose base is /, then pushes
+  // paths without that prefix.
+  function trackPreviewPath(iframe: HTMLIFrameElement) {
+    const prefix = new RegExp(`^/preview/${PORT}(?=/|$)`)
+    const read = () => {
+      try {
+        const at = iframe.contentWindow?.location
+        if (at?.origin === location.origin && at.protocol.startsWith('http')) {
+          previewPath.value = (at.pathname.replace(prefix, '') || '/') + at.search + at.hash
+        }
+      } catch { /* a browser error page is cross-origin */ }
+    }
+    iframe.addEventListener('load', () => {
+      read()
+      const win = iframe.contentWindow as (Window & { navigation?: EventTarget }) | null
+      win?.navigation?.addEventListener('currententrychange', read)
+    })
+  }
+
+  /** Loads `path` in the preview from the server, so nuxt dev renders it again. */
+  function openPreview(path = previewPath.value) {
+    if (vivari && frame) frame.src = vivari.previewUrl(PORT, path)
+  }
+
+  // Opens the preview in its own tab. The URL carries this tab's kernel token, so the
+  // shared Service Worker routes the tab's requests to this VM. Window.open's null
+  // return is expected: COOP severs the new tab from this one.
+  function popOutPreview() {
+    if (vivari) window.open(vivari.previewUrl(PORT, previewPath.value), '_blank')
+  }
+
+  // attachPreview delivers the dev server's ws/SSE frames (Vite HMR) only to the
+  // iframe. A popped-out tab can't be reached by postMessage, so hand them to the
+  // Service Worker too, which forwards them to the preview tabs; Vivari's Studio does
+  // the same. Its outbound frames already reach the kernel through the Service Worker.
+  // `internal` is outside Vivari's semver: recheck this when @vivari/core changes.
+  function relayToPopouts(vm: VivariInstance) {
+    for (const type of ['vv-ws', 'vv-sse']) {
+      vm.internal.on(type, (m) => {
+        const msg = (m as { msg?: object }).msg
+        if (msg) navigator.serviceWorker.controller?.postMessage({ ...msg, type, dir: 'in' })
+      })
+    }
   }
 
   // Keeps the editor's FileSystem and the VM's directory the same, both ways. An
@@ -465,5 +515,5 @@ export function usePlayground() {
     }
   }
 
-  return { phase, error, timings, download, logs, previewUrl, serving, fs, project, start, shareUrl, save, isSaved }
+  return { phase, error, timings, download, logs, previewUrl, previewPath, serving, fs, project, start, openPreview, popOutPreview, shareUrl, save, isSaved }
 }

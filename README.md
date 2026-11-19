@@ -32,7 +32,9 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): a [codelet](https://docs.codelet.sh) workbench
   (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
-  `nuxt dev` answers), terminal (`app/terminal.ts`: xterm on Vivari's interactive
+  `nuxt dev` answers; its navbar shows and edits the path, reloads it from the
+  server, switches to a 390 px mobile width, and opens it in a new tab, which the
+  Service Worker routes back to this tab's VM), terminal (`app/terminal.ts`: xterm on Vivari's interactive
   `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i` and `pnpm add` run
   the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash). The workbench's in-memory

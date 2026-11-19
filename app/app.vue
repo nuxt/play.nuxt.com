@@ -178,7 +178,10 @@ function onTerminalResizeKey(e: KeyboardEvent) {
 <template>
   <UApp>
     <UDashboardGroup unit="%" storage="local" storage-key="playground">
-      <UDashboardPanel id="code" resizable :default-size="55" :min-size="30" :max-size="75" :class="view !== 'code' && 'max-lg:hidden'">
+      <!-- min-h-0 drops Nuxt UI's min-h-svh: Arc on iOS reports 100svh as 894 px of an
+           818 px viewport, and the group would cut the panels' bottom 76 px, the
+           terminal's last rows. -->
+      <UDashboardPanel id="code" resizable :default-size="55" :min-size="30" :max-size="75" class="min-h-0" :class="view !== 'code' && 'max-lg:hidden'">
         <UDashboardNavbar :toggle="false">
           <template #left>
             <!-- The wordmark sits on the logo's bottom edge, its caps 3/4 of the logo's
@@ -209,7 +212,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
         </div>
       </UDashboardPanel>
 
-      <UDashboardPanel id="preview" :class="view !== 'preview' && 'max-lg:hidden'">
+      <UDashboardPanel id="preview" class="min-h-0" :class="view !== 'preview' && 'max-lg:hidden'">
         <UDashboardNavbar :toggle="false" :ui="{ left: 'flex-1', right: 'gap-1' }">
           <template #left>
             <h2 class="sr-only">Preview</h2>

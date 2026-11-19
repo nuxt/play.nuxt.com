@@ -11,8 +11,12 @@ const theme = () => ({
   selectionBackground: tokenHex('--ui-bg-accented')
 })
 
-/** Opens a terminal in `parent`, sized to it; returns it and its teardown. */
-export function mountTerminal(parent: HTMLElement) {
+// Wide mode's width. Nuxt CLI's dashboard cuts each line to the terminal's width, so
+// a wider terminal, scrolled sideways in the panel, shows its long log lines whole.
+const WIDE_COLS = 240
+
+/** Opens a terminal in `parent`, sized to it; returns it, its wide mode switch and its teardown. */
+export function mountTerminal(parent: HTMLElement, wide = false) {
   const term = new Terminal({
     // The VM's TTY writes bare \n, as a real one's output processing would not.
     convertEol: true,
@@ -26,8 +30,29 @@ export function mountTerminal(parent: HTMLElement) {
   term.loadAddon(fit)
   term.open(parent)
   // The panel collapses to nothing: fit only a size someone can see.
-  const fitVisible = () => parent.clientHeight && fit.fit()
-  fitVisible()
+  const fitVisible = () => {
+    const size = parent.clientHeight ? fit.proposeDimensions() : undefined
+    if (!size) return
+    const cols = wide ? Math.max(size.cols, WIDE_COLS) : size.cols
+    // A classic scrollbar (not an overlay one) takes its height from the bottom rows.
+    const bar = parent.offsetHeight - parent.clientHeight
+    const rowHeight = term.element!.querySelector<HTMLElement>('.xterm-rows > div')?.offsetHeight
+    const rows = bar && rowHeight ? Math.max(1, size.rows - Math.ceil(bar / rowHeight)) : size.rows
+    if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows)
+  }
+  const setWide = (value: boolean) => {
+    wide = value
+    parent.style.overflowX = wide ? 'auto' : ''
+    fitVisible()
+  }
+  setWide(wide)
+  // Focus scrolls xterm's input, which sits at the cursor, into view: in wide mode that
+  // would jump the panel sideways to wherever the dashboard left its hidden cursor.
+  const keepScroll = () => {
+    const left = parent.scrollLeft
+    requestAnimationFrame(() => { parent.scrollLeft = left })
+  }
+  parent.addEventListener('focusin', keepScroll)
   const resize = new ResizeObserver(fitVisible)
   resize.observe(parent)
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
@@ -35,7 +60,9 @@ export function mountTerminal(parent: HTMLElement) {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   return {
     term,
+    setWide,
     destroy() {
+      parent.removeEventListener('focusin', keepScroll)
       resize.disconnect()
       observer.disconnect()
       term.dispose()

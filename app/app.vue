@@ -15,8 +15,16 @@ const terminalEl = ref<HTMLElement | null>(null)
 
 // The shell starts in the terminal once the VM is up; xterm loads while it boots.
 let destroyTerminal: (() => void) | undefined
+// Wide mode gives the terminal more columns than the panel shows, scrolled sideways,
+// so nuxt dev's dashboard does not cut its long log lines to the panel's width.
+const TERMINAL_WIDE_KEY = 'playground-terminal-wide'
+const terminalWide = ref(localStorage.getItem(TERMINAL_WIDE_KEY) === '1')
 onMounted(() => start(iframe.value!, import('./terminal').then(({ mountTerminal }) => {
-  const { term, destroy } = mountTerminal(terminalEl.value!)
+  const { term, setWide, destroy } = mountTerminal(terminalEl.value!, terminalWide.value)
+  watch(terminalWide, (wide) => {
+    localStorage.setItem(TERMINAL_WIDE_KEY, wide ? '1' : '0')
+    setWide(wide)
+  })
   destroyTerminal = destroy
   return term
 })))
@@ -322,6 +330,13 @@ function onTerminalResizeKey(e: KeyboardEvent) {
             Terminal
             <UIcon name="i-lucide-chevron-down" class="ms-auto size-4 text-muted transition-transform" :class="!terminalOpen && 'rotate-180'" />
           </button>
+          <UTooltip v-if="terminalOpen" :text="terminalWide ? 'Fit lines to the panel' : 'Show long lines whole, scrolled sideways'">
+            <UButton
+              :icon="terminalWide ? 'i-lucide-shrink' : 'i-lucide-move-horizontal'" size="xs" color="neutral"
+              :variant="terminalWide ? 'soft' : 'ghost'" :aria-pressed="terminalWide" aria-label="Wide terminal"
+              class="absolute top-2 end-10" @click="terminalWide = !terminalWide"
+            />
+          </UTooltip>
           <div v-show="terminalOpen" id="terminal" class="flex-1 min-h-0 py-2 ps-4 pe-1">
             <div ref="terminalEl" class="size-full" data-testid="terminal" />
           </div>

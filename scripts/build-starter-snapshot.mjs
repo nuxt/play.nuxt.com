@@ -1,20 +1,24 @@
 // Builds the playground's starter snapshot: Nuxt's minimal starter (../starter)
-// installed with Vivari's own npm inside its VM (so the wasm32 bindings the
-// browser needs get picked), then packed with the same op `vivari.restore()`
-// reads. The playground restores it and runs `nuxt dev` without any install.
+// installed with pnpm inside Vivari's VM (so the wasm32 bindings the browser
+// needs get picked), then packed with the same op `vivari.restore()` reads. The
+// playground restores it and runs `nuxt dev` without any install.
+//
+// pnpm runs with the settings the browser's terminal gives it (store dir, import
+// method), so `pnpm add` there finds the project installed as it would have done
+// it and only adds the new package; with npm's layout it reinstalled all of Nuxt.
 //
 //   VIVARI_DIR=~/proto/vivari [WARM=1] node scripts/build-starter-snapshot.mjs
 //
 // WARM=1 also runs `nuxt dev` once and renders `/`, so `.nuxt` and Vite's
 // dependency cache ship in the snapshot. Needs Vivari's Node harness, which is
-// repository-internal (scripts/lib/spike-harness.mjs), and a vendored npm
-// (see that file's header).
+// repository-internal (scripts/lib/spike-harness.mjs), and pnpm vendored by
+// Vivari's scripts/vendor-pnpm.mjs (in /tmp/vv-vendor-pnpm).
 import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const VIVARI = resolve(process.env.VIVARI_DIR || join(process.env.HOME, "proto/vivari"));
-const { bootSpikeKernel, writeProject, npmInstall, waitListen, httpGet, defaultEnv } = await import(
+const { bootSpikeKernel, writeProject, waitListen, httpGet, defaultEnv } = await import(
   pathToFileURL(join(VIVARI, "scripts/lib/spike-harness.mjs")).href
 );
 
@@ -33,24 +37,80 @@ const files = {};
   }
 })(STARTER);
 
-const h = await bootSpikeKernel({ npm: true });
+const h = await bootSpikeKernel();
 h.kernel.mkdirp("/tmp");
 h.kernel.mkdirp(DIR);
 writeProject(h.kernel, DIR, files);
 
-let t = Date.now();
-const inst = await npmInstall(h, { dir: DIR });
-console.log(`npm install: exit ${inst.code} in ${((Date.now() - t) / 1000).toFixed(1)}s`);
-if (inst.code !== 0) process.exit(1);
+// The vendored pnpm and the SQLite engine its store index needs, as the browser's
+// kernel loads them from /vendor/ (which this Node harness has no server for).
+const VENDOR_PNPM = process.env.VV_VENDOR_PNPM || "/tmp/vv-vendor-pnpm/node_modules/pnpm";
+const VFS_PNPM = "/usr/lib/node_modules/pnpm";
+const SQLITE = "/usr/lib/vivari/sqlite3.wasm";
+(function load(hostDir, vfsDir) {
+  h.kernel.mkdirp(vfsDir);
+  for (const entry of readdirSync(hostDir, { withFileTypes: true })) {
+    if (entry.isDirectory()) load(join(hostDir, entry.name), `${vfsDir}/${entry.name}`);
+    else if (entry.isFile()) h.kernel.writeFile(`${vfsDir}/${entry.name}`, readFileSync(join(hostDir, entry.name)));
+  }
+})(VENDOR_PNPM, VFS_PNPM);
+h.kernel.mkdirp("/usr/lib/vivari");
+await h.kernelFs.fs.writeLarge(SQLITE, new Uint8Array(readFileSync(join(VIVARI, "packages/runtime/vendor/sqlite/sqlite3.wasm"))));
 
-// Vite 8's rolldown needs its wasm32 binding in the VM. Add it without touching
-// the starter's package.json if npm did not pick it.
-const rolldownPkg = `${DIR}/node_modules/rolldown/package.json`;
-if (!h.kernel.exists(`${DIR}/node_modules/@rolldown/binding-wasm32-wasi`)) {
-  const v = JSON.parse(h.kernel.readFile(rolldownPkg)).version;
-  console.log(`adding @rolldown/binding-wasm32-wasi@${v} (--no-save)`);
-  const r = await npmInstall(h, { dir: DIR, extraArgs: [`@rolldown/binding-wasm32-wasi@${v}`, "--no-save"] });
-  if (r.code !== 0) process.exit(1);
+// The settings the browser's pnpm runs with: Vivari's kernel defaults (baseProcEnv
+// in its kernel-worker.ts), with the store moved into node_modules by the
+// playground's shell (app/composables/usePlayground.ts), and its cache too, so the
+// snapshot carries them. .modules.yaml records the store and import method, and
+// pnpm rebuilds node_modules from scratch when they differ from the ones it runs with.
+const STORE = `${DIR}/node_modules/.pnpm-store`;
+const CACHE = `${DIR}/node_modules/.pnpm-cache`;
+const pnpmEnv = {
+  ...defaultEnv(DIR),
+  pnpm_config_package_import_method: "hardlink",
+  pnpm_config_store_dir: STORE,
+  pnpm_config_verify_store_integrity: "false",
+  pnpm_config_cache_dir: CACHE,
+  pnpm_config_strict_store_pkg_content_check: "false",
+  pnpm_config_update_notifier: "false",
+  XDG_DATA_HOME: "/home/user/.local/share",
+  XDG_CACHE_HOME: "/home/user/.cache",
+  XDG_STATE_HOME: "/home/user/.local/state",
+  XDG_CONFIG_HOME: "/home/user/.config",
+  VV_SQLITE_WASM_PATH: SQLITE,
+};
+let t = Date.now();
+const inst = await h.kernel.start("node", [`${VFS_PNPM}/bin/pnpm.cjs`, "install"], { cwd: DIR, env: pnpmEnv, capture: true });
+console.log(`pnpm install: exit ${inst.code} in ${((Date.now() - t) / 1000).toFixed(1)}s`);
+if (inst.code !== 0) {
+  console.log(((inst.stdout || "") + (inst.stderr || "")).slice(-4000));
+  process.exit(1);
+}
+// Vite 8's rolldown needs its wasm32 binding in the VM, which reports its CPU as
+// wasm32, so pnpm picks that binding by itself.
+if (!h.kernel.exists(`${DIR}/node_modules/.pnpm/node_modules/@rolldown/binding-wasm32-wasi`)) {
+  console.log("@rolldown/binding-wasm32-wasi is missing from node_modules/.pnpm");
+  process.exit(1);
+}
+
+// Of the store and the cache, keep only what `pnpm add` reads about packages
+// already installed, which without them took minutes in the browser:
+// - the store's index: pnpm reads every installed package's entry, and without it
+//   downloaded all ~500 of them again. Its files are hard links to the ones in
+//   node_modules/.pnpm, which the snapshot would hold twice. pnpm imports from the
+//   store only what is not installed yet, and verifyStoreIntegrity=false keeps it
+//   from checking the files that are gone.
+// - the cache's record that this lockfile passed pnpm's supply-chain checks (the
+//   24-hour minimumReleaseAge), or it fetches the full metadata of every package
+//   to check them again. The packument cache next to it is left out.
+await h.kernel.start("node", ["-e", `
+  const fs = require("fs");
+  fs.rmSync(${JSON.stringify(`${STORE}/v11/files`)}, { recursive: true });
+  for (const name of fs.readdirSync(${JSON.stringify(CACHE)}))
+    if (name !== "lockfile-verified.jsonl") fs.rmSync(${JSON.stringify(CACHE)} + "/" + name, { recursive: true });
+`], { cwd: DIR, env: pnpmEnv });
+if (!h.kernel.exists(`${CACHE}/lockfile-verified.jsonl`)) {
+  console.log("pnpm did not record the lockfile's supply-chain verification");
+  process.exit(1);
 }
 
 if (warm) {

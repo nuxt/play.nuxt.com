@@ -42,20 +42,18 @@ else
   touch "$cache/done"
 fi
 
-# The harness runs the real npm CLI inside the VM from this vendored tree.
-rm -rf /tmp/vv-vendor && mkdir -p /tmp/vv-vendor
-(cd /tmp/vv-vendor && npm install npm@10.9.2 --no-save --no-audit --no-fund --silent)
-
-node scripts/build-starter-snapshot.mjs
-test -s public/snapshots/nuxt-minimal.vvsnap
-
 # The terminal's npm and pnpm are the real CLIs, which the VM downloads from
 # /vendor/ on first use, and pnpm's store index needs node:sqlite's Wasm.
+# vendor-pnpm.mjs also leaves the pnpm tree in /tmp/vv-vendor-pnpm, which the
+# snapshot script installs the starter with.
 node .vivari/scripts/vendor-npm.mjs
 node .vivari/scripts/vendor-pnpm.mjs
 rm -rf public/vendor && mkdir -p public/vendor/sqlite
 cp .vivari/packages/studio/public/vendor/npm-pack.bin .vivari/packages/studio/public/vendor/pnpm-pack.bin public/vendor/
 cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
+
+node scripts/build-starter-snapshot.mjs
+test -s public/snapshots/nuxt-minimal.vvsnap
 
 # public/sw.js and public/assets/ are gitignored copies from the SDK. postinstall
 # makes them, but Vercel skips the install when the lockfile and its build cache

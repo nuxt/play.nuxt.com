@@ -1,8 +1,7 @@
 // The Modules view: Nuxt's module catalog in the activity bar, installed the way
-// `nuxi module add` does it. Install runs `npm install` in the VM, then adds the module
+// `nuxi module add` does it. Install runs `pnpm add` in the VM, then adds the module
 // to `modules` in nuxt.config.ts, which restarts nuxt dev with it; Uninstall undoes both.
-// npm rather than pnpm: the starter was installed with npm, and pnpm reinstalls its
-// whole tree on the first `pnpm add`.
+// pnpm because the starter is installed with it: npm fails on pnpm's node_modules.
 import { defineExtension } from 'codelet/extensions'
 import type { FileSystem } from 'codelet/workbench'
 import type { Project } from './composables/usePlayground'
@@ -50,7 +49,7 @@ export function modules(files: FileSystem, project: Project) {
     },
     activate(context, vscode) {
       let catalog: Catalog = null
-      // One npm at a time: two would race on package.json and node_modules.
+      // One pnpm at a time: two would race on package.json and node_modules.
       let busy: { npm: string, action: 'install' | 'uninstall' } | null = null
       const errors: Record<string, string> = {}
       let view: import('codelet/extensions').WebviewView | undefined
@@ -105,9 +104,9 @@ export function modules(files: FileSystem, project: Project) {
         delete errors[npm]
         post()
         try {
-          // npm first, nuxt.config.ts last, both ways: only the config edit restarts
-          // Nuxt, so it restarts once, on the node_modules npm has finished writing.
-          await npmRun([action, npm])
+          // pnpm first, nuxt.config.ts last, both ways: only the config edit restarts
+          // Nuxt, so it restarts once, on the node_modules pnpm has finished writing.
+          await pnpm([action === 'install' ? 'add' : 'remove', npm])
           await editModules(project, (list) => {
             const at = list.findIndex(entry => entryName(entry) === npm)
             if (action === 'install' && at < 0) list.push(npm)
@@ -119,13 +118,13 @@ export function modules(files: FileSystem, project: Project) {
         busy = null
         post()
       }
-      async function npmRun(args: string[]) {
-        const { code, output } = await project.exec('npm', args)
-        // npm's last lines say what went wrong; the rest is its progress.
-        if (code !== 0) throw new Error(`npm ${args.join(' ')} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
+      async function pnpm(args: string[]) {
+        const { code, output } = await project.exec('pnpm', args)
+        // pnpm's last lines say what went wrong; the rest is its progress.
+        if (code !== 0) throw new Error(`pnpm ${args.join(' ')} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
       }
 
-      // package.json and nuxt.config.ts change under the view: npm and the panel write
+      // package.json and nuxt.config.ts change under the view: pnpm and the panel write
       // them in the VM, and someone may edit them by hand.
       const off = files.onDidChange((changes) => {
         if (changes.some(({ path }) => path === '/package.json' || path === CONFIG)) post()

@@ -10,12 +10,15 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
 
 - `starter/`: Nuxt's official minimal starter (`gh:nuxt/starter#v4`) with one change:
   `devtools: { enabled: false }` (DevTools cost ~1.5 s per cold start; users can turn it back on).
-- `scripts/build-starter-snapshot.mjs`: installs the starter with Vivari's own npm
-  inside its VM (headless, in Node), so the wasm32 bindings the browser needs are
+- `scripts/build-starter-snapshot.mjs`: installs the starter with pnpm inside
+  Vivari's VM (headless, in Node), so the wasm32 bindings the browser needs are
   picked, and packs it with the op `vivari.restore()` reads into
   `nuxt-minimal.vvsnap`, pruned of type declarations, source maps and package docs
-  (31.5 MB, 7,207 files). `PRUNE=0` writes it unpruned instead; `FULL=1` also
-  writes the unpruned `nuxt-minimal-full.vvsnap` (38.9 MB, 12,315 files). `WARM=1` also runs `nuxt dev` once so
+  (32.3 MB, 7,305 files). pnpm runs with the store and cache the terminal's pnpm
+  uses, inside `node_modules`, and the snapshot keeps the store's index and the
+  lockfile's supply-chain verdict from them, so `pnpm add` in the browser only adds
+  the new package. `PRUNE=0` writes it unpruned instead; `FULL=1` also
+  writes the unpruned `nuxt-minimal-full.vvsnap`. `WARM=1` also runs `nuxt dev` once so
   `.nuxt` and Vite's cache ship in it; that measured no faster.
 - `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while
   the VM boots, restores it to `/home/user/app`, runs
@@ -39,11 +42,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
 - `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge). Installed is read from `package.json`
-  and `nuxt.config.ts`. Install runs `npm install <pkg>` in the VM and then adds it
+  and `nuxt.config.ts`. Install runs `pnpm add <pkg>` in the VM and then adds it
   to `modules` with magicast, as `nuxi module add` does; the config edit restarts
-  `nuxt dev` with the module. Uninstall runs `npm uninstall` and removes it again.
-  npm rather than pnpm, because the starter is npm-installed and pnpm's first
-  `pnpm add` reinstalls its whole tree.
+  `nuxt dev` with the module. Uninstall runs `pnpm remove` and removes it again.
+  pnpm, because the starter is pnpm-installed and npm fails on pnpm's `node_modules`.
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by
@@ -66,17 +68,21 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` comes from `vendor/vivari-core-1.3.3-importquery.tgz`: the npm
+`@vivari/core` comes from `vendor/vivari-core-1.3.3-importquery-webstreams.tgz`: the npm
 release 1.3.3 (which has [#46](https://github.com/maitrungduc1410/vivari/pull/46),
 without which Nuxt never renders, and [#47](https://github.com/maitrungduc1410/vivari/pull/47),
 without which the preview stays blank in Safari and on iOS) plus a loader fix that
 is not released yet ([#49](https://github.com/maitrungduc1410/vivari/pull/49)): it gives `import("file:///…?query")` its own module instance,
 as Node does. Without it, editing `nuxt.config.ts` prints "saved without changing
 config" and is never applied, because @nuxt/kit reloads the config with a `?_N`
-query. The fix is applied to the built `process-worker`, and the process, kernel
-and debugger workers that reference it were renamed (`-Yabmm1Gl`) because
-`/assets/**` is served immutable. Once the fix ships upstream, depend on the npm
-release instead.
+query. It also gives the web streams a process builds the closed-promise
+`stream.finished()` reads, and `performance.markResourceTiming` (Vivari's
+`packages/runtime/web-globals.js`, not upstream yet): without them pnpm 11's
+registry client (undici's fetch) aborted every response, so each `pnpm add` waited
+minutes on pnpm's retries. Both fixes are applied to the built `process-worker`, and
+the process, kernel and debugger workers that reference it were renamed
+(`-nkykPxt4`) because `/assets/**` is served immutable. Once the fixes ship
+upstream, depend on the npm release instead.
 
 ```sh
 pnpm install            # postinstall copies sw.js and the SDK's assets into public/

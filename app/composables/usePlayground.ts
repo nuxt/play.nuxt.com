@@ -65,6 +65,19 @@ async function decodeFiles(encoded: string): Promise<Record<string, string | nul
   return JSON.parse(await new Response(stream).text())
 }
 
+// What the terminal's and the Modules panel's commands run with.
+const VM_ENV = {
+  NUXT_TELEMETRY_DISABLED: '1',
+  PATH: `${APP_DIR}/node_modules/.bin:/bin`,
+  // Where scripts/build-starter-snapshot.mjs installed the starter from, so the
+  // snapshot carries what `pnpm add` reads about installed packages: the store's
+  // index (not its files, so they must not be verified) and the record that the
+  // lockfile passed pnpm's supply-chain checks.
+  pnpm_config_store_dir: `${APP_DIR}/node_modules/.pnpm-store`,
+  pnpm_config_cache_dir: `${APP_DIR}/node_modules/.pnpm-cache`,
+  pnpm_config_verify_store_integrity: 'false'
+}
+
 // Prints the path of each entry that changes in the project, relative to it, one per
 // line. It runs in the VM because vivari.fs.watch reports only the page's own
 // writes, not a process's (npm, nuxt). One fs.watch per directory: Node's recursive
@@ -164,6 +177,11 @@ export function usePlayground() {
       // node_modules or .nuxt, which the restore and nuxt dev rewrite anyway).
       if (await vivari.fs.exists(APP_DIR)) {
         for (const name of await vivari.fs.readdir(APP_DIR)) if (!HIDDEN.includes(name)) await vivari.fs.rm(`${APP_DIR}/${name}`)
+        // Starters before pnpm were installed with npm, whose real directories are
+        // where pnpm's layout puts symlinks: clear node_modules once.
+        if (await vivari.fs.exists(`${APP_DIR}/node_modules`) && !await vivari.fs.exists(`${APP_DIR}/node_modules/.modules.yaml`)) {
+          await vivari.fs.rm(`${APP_DIR}/node_modules`)
+        }
       }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
@@ -223,12 +241,7 @@ export function usePlayground() {
   async function openShell(vm: VivariInstance, term: Terminal, run?: string) {
     const shell = await vm.spawn('sh', [], {
       cwd: APP_DIR,
-      env: {
-        NUXT_TELEMETRY_DISABLED: '1',
-        PORT: String(PORT),
-        PATH: `${APP_DIR}/node_modules/.bin:/bin`,
-        ...run && { VV_RUN: run }
-      },
+      env: { ...VM_ENV, PORT: String(PORT), ...run && { VV_RUN: run } },
       terminal: { cols: term.cols, rows: term.rows }
     })
     const input = shell.input.getWriter()
@@ -369,7 +382,7 @@ export function usePlayground() {
   const project: Project = {
     async exec(command, args) {
       if (!vivari) throw new Error('The VM is not running')
-      const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: { NUXT_TELEMETRY_DISABLED: '1' } })
+      const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: VM_ENV })
       const [code, output] = await Promise.all([proc.exit, proc.output.text()])
       return { code, output: stripAnsi(output) }
     },

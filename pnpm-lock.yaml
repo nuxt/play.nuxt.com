@@ -119,8 +119,8 @@ importers:
         specifier: ^4.13.0
         version: 4.13.0(22fa0c63ec9dd0cabf2015094a3351ac)
       '@vivari/core':
-        specifier: file:./vendor/vivari-core-1.3.3-importquery.tgz
-        version: file:vendor/vivari-core-1.3.3-importquery.tgz
+        specifier: file:./vendor/vivari-core-1.3.3-importquery-webstreams.tgz
+        version: file:vendor/vivari-core-1.3.3-importquery-webstreams.tgz
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -1569,8 +1569,8 @@ packages:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
       vue: ^3.2.25 || ^3.6.0-rc.15
 
-  '@vivari/core@file:vendor/vivari-core-1.3.3-importquery.tgz':
-    resolution: {integrity: sha512-hah9695KCRG+Jf3709SKJATPVb/Bh9TVAZy/1gWb2YpKb7GkE1IQdQnZ5gSdhcIrDOjTt6n4zwa3dLkLtlBBQg==, tarball: file:vendor/vivari-core-1.3.3-importquery.tgz}
+  '@vivari/core@file:vendor/vivari-core-1.3.3-importquery-webstreams.tgz':
+    resolution: {integrity: sha512-p0/HOU2Od5d5gWM/WCKmhuo8H6Idd2QIekUl1TQNAPoYKd05zjM0UlRdFIWpa24BQuSlqr3ylKzLAnslNessuQ==, tarball: file:vendor/vivari-core-1.3.3-importquery-webstreams.tgz}
     version: 1.3.3
 
   '@vue-macros/common@3.1.4':
@@ -5646,7 +5646,7 @@ snapshots:
       vite: 8.3.8(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)
       vue: 3.5.45(typescript@6.0.3)
 
-  '@vivari/core@file:vendor/vivari-core-1.3.3-importquery.tgz': {}
+  '@vivari/core@file:vendor/vivari-core-1.3.3-importquery-webstreams.tgz': {}
 
   '@vue-macros/common@3.1.4(vue@3.5.45(typescript@6.0.3))':
     dependencies:

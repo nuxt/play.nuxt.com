@@ -154,7 +154,7 @@ const terminalOpen = ref(true)
                     <span v-if="step.state === 'done'" class="text-xs text-muted tabular-nums">{{ fmt(step.took) }}</span>
                   </div>
                   <p class="text-xs text-muted truncate" :class="step.label === 'Start nuxt dev' && step.state === 'active' && 'font-mono'" :title="step.detail">{{ step.detail }}</p>
-                  <UProgress v-if="step.progress !== undefined" :model-value="step.progress" size="xs" class="mt-2" />
+                  <UProgress v-if="step.progress !== undefined" :model-value="step.progress" class="mt-2" />
                 </div>
               </li>
             </ol>

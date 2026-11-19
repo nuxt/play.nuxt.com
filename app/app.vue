@@ -92,9 +92,15 @@ const steps = computed(() => {
     { label: 'Start nuxt dev', detail: lastLine.value || 'Vite and Nitro, on port 3000', state: state(t.serverReady, t.restore), took: span(t.restore, t.serverReady) }
   ]
 })
-// Without Nuxt CLI's bullets and its closing "press h + enter" hint.
-const lastLine = computed(() => logs.value.split('\n').map(l => l.replace(/^[\s●✔ℹ⚠]+/, '').trim())
-  .filter(l => l && !l.startsWith('press h')).pop() ?? '')
+// On a terminal nuxt dev draws a dashboard and redraws its status line in place
+// ("  STARTING   bundling app"), so that is read when it is there. Otherwise the
+// last log line, without Nuxt CLI's bullets and its closing "press h + enter" hint.
+const lastLine = computed(() => {
+  const status = [...logs.value.slice(-4000).matchAll(/\bSTARTING {2,}(\S.*?)(?= {2,}|\n|$)/g)].pop()?.[1]
+  if (status) return status
+  return logs.value.split('\n').map(l => l.replace(/^[\s●✔ℹ⚠]+/, '').trim())
+    .filter(l => l && !l.startsWith('press h')).pop() ?? ''
+})
 const stepIcon: Record<StepState, string> = {
   pending: 'i-lucide-circle', active: 'i-lucide-loader-circle', done: 'i-lucide-circle-check', failed: 'i-lucide-circle-x'
 }

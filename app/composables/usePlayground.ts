@@ -492,8 +492,10 @@ export function usePlayground() {
       await vivari!.fs.writeFile(APP_DIR + path, text)
     },
     // Read off the terminal: nuxt dev reports neither a restart nor its failure any
-    // other way. Each rebuild ends with Nitro's line, and a module that breaks it
-    // prints an ERROR (or crashes the process) first.
+    // other way. In plain logs each rebuild ends with Nitro's line; its dashboard
+    // (the terminal is a TTY) folds that into its logs view and redraws its status
+    // line instead, from "BUILDING   compiling changes" back to "READY   …". A module
+    // that breaks it prints an ERROR (or crashes the process) first.
     restarted(ms = 60_000) {
       return new Promise((resolve) => {
         const from = performance.now()
@@ -507,7 +509,7 @@ export function usePlayground() {
           seen += text
           const failed = seen.match(/^.*\b(?:ERROR|Unhandled error)\b.*$/m)
           if (failed) done({ took: performance.now() - from, error: failed[0].replace(/^[\s●✖]+/, '').trim() })
-          else if (seen.includes('Nuxt Nitro server built')) done({ took: performance.now() - from })
+          else if (seen.includes('Nuxt Nitro server built') || /\b(?:BUILDING|STARTING|RESTART) {2,}[\s\S]*\bREADY {2,}/.test(seen)) done({ took: performance.now() - from })
         }
         const timer = setTimeout(() => done(null), ms)
         outputListeners.add(listen)

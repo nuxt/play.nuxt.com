@@ -108,12 +108,13 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 `@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
 vendored as `vendor/vivari-core-1.3.4-tty-ipc.tgz`: a program's stdout is a TTY when it
 writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
-Ctrl+C is one SIGINT (Vivari's `fix/terminal-stdout`). Without it `nuxt dev` prints
+Ctrl+C is one SIGINT. Without it `nuxt dev` prints
 plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
 and a second SIGINT made it exit with "Something went wrong". It also carries the
-fork-IPC fix (`fix/fork-ipc-json`): fork messages travel as JSON, as Node's default
+fork-IPC fix: fork messages travel as JSON, as Node's default
 serialization does, so `nuxt dev`'s `r` (hard restart) no longer hangs at "Restarting
-Nuxt in a new process...". The fixes are applied to the
+Nuxt in a new process...". All three are
+[#52](https://github.com/maitrungduc1410/vivari/pull/52). The fixes are applied to the
 built `process-worker` and `kernel-worker`, which were renamed with the debugger
 (`-weBqETgK`) because `/assets/**` is served immutable; once they ship, depend on the
 npm release again. 1.3.4 is the first release with every other fix the playground

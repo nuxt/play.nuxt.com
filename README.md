@@ -26,13 +26,16 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): a [codelet](https://docs.codelet.sh) workbench
   (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
-  `nuxt dev` answers), terminal, and Share (the files added, changed or
+  `nuxt dev` answers), terminal (`app/terminal.ts`: xterm on Vivari's interactive
+  `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i` and `pnpm add` run
+  the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash). The workbench's in-memory
   `FileSystem` and the VM's project directory are synced both ways in
   `usePlayground.ts`: an edit reaches the VM when the file is saved with Ctrl+S or
   Cmd+S (Vite HMR updates the preview), and its tab shows VS Code's unsaved dot until
   then; created, deleted and renamed files go right away, and the VM's own changes
-  come back through `vivari.fs.watch`.
+  (npm, nuxt) come back through a small `fs.watch` process in the VM
+  (`vivari.fs.watch` reports only the page's writes).
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by

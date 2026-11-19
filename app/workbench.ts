@@ -6,6 +6,7 @@ import { typescript } from 'codelet/extensions/lsp/typescript'
 import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
 import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
+import { tokenHex } from './color'
 
 // A codelet theme is plain colors, so its chrome is read off Nuxt UI's semantic tokens
 // as they resolve in the current color mode. Syntax colors are GitHub's light and dark
@@ -17,33 +18,23 @@ function currentTheme() {
   const dark = document.documentElement.classList.contains('dark')
   let theme = themes.get(dark)
   if (!theme) {
-    const probe = document.body.appendChild(document.createElement('div'))
-    // codelet appends alpha to some colors (`${bg}d9`), so each one has to be hex:
-    // the token resolves to oklch, and a pixel painted with it reads back as sRGB.
-    const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-    const read = (token: string) => {
-      probe.style.color = `var(${token})`
-      pixel.fillStyle = getComputedStyle(probe).color
-      pixel.fillRect(0, 0, 1, 1)
-      return `#${[...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(c => c.toString(16).padStart(2, '0')).join('')}`
-    }
+    // codelet appends alpha to some colors (`${bg}d9`), so each one has to be hex.
     theme = {
       ...syntax(dark ? 'GitHub Dark' : 'GitHub Light'),
       name: dark ? 'Nuxt Dark' : 'Nuxt Light',
-      bg: read('--ui-bg'),
-      panel: read('--ui-bg-muted'),
-      line: read('--ui-border'),
-      fg: read('--ui-text'),
-      muted: read('--ui-text-muted'),
-      accent: read('--ui-primary'),
+      bg: tokenHex('--ui-bg'),
+      panel: tokenHex('--ui-bg-muted'),
+      line: tokenHex('--ui-border'),
+      fg: tokenHex('--ui-text'),
+      muted: tokenHex('--ui-text-muted'),
+      accent: tokenHex('--ui-primary'),
       // CodeMirror draws the selection under the lines, so the active line has to be
       // see-through: these tints of --ui-bg are --ui-bg-elevated, and an opaque one hid
       // the selection on the cursor's line. The selection is --ui-secondary (blue), not a
       // grey a step off the background, and not the green that marks matches.
       hover: dark ? '#ffffff0d' : '#0000000a',
-      selection: `${read('--ui-secondary')}${dark ? '59' : '40'}`
+      selection: `${tokenHex('--ui-secondary')}${dark ? '59' : '40'}`
     }
-    probe.remove()
     themes.set(dark, theme)
   }
   return theme

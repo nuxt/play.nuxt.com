@@ -49,6 +49,14 @@ rm -rf /tmp/vv-vendor && mkdir -p /tmp/vv-vendor
 node scripts/build-starter-snapshot.mjs
 test -s public/snapshots/nuxt-minimal.vvsnap
 
+# The terminal's npm and pnpm are the real CLIs, which the VM downloads from
+# /vendor/ on first use, and pnpm's store index needs node:sqlite's Wasm.
+node .vivari/scripts/vendor-npm.mjs
+node .vivari/scripts/vendor-pnpm.mjs
+rm -rf public/vendor && mkdir -p public/vendor/sqlite
+cp .vivari/packages/studio/public/vendor/npm-pack.bin .vivari/packages/studio/public/vendor/pnpm-pack.bin public/vendor/
+cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
+
 # public/sw.js and public/assets/ are gitignored copies from the SDK. postinstall
 # makes them, but Vercel skips the install when the lockfile and its build cache
 # match, and then the deployment serves the SPA fallback for every worker.

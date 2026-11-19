@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl, save, isSaved } = usePlayground()
+const { phase, error, timings, download, logs, previewUrl, serving, fs, start, shareUrl, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -11,9 +11,16 @@ const iframe = ref<HTMLIFrameElement | null>(null)
 const workbenchEl = ref<HTMLElement | null>(null)
 // Below lg one panel shows at a time; from lg both sit side by side.
 const view = ref('code')
-const logEl = ref<HTMLElement | null>(null)
+const terminalEl = ref<HTMLElement | null>(null)
 
-onMounted(() => start(iframe.value!))
+// The shell starts in the terminal once the VM is up; xterm loads while it boots.
+let destroyTerminal: (() => void) | undefined
+onMounted(() => start(iframe.value!, import('./terminal').then(({ mountTerminal }) => {
+  const { term, destroy } = mountTerminal(terminalEl.value!)
+  destroyTerminal = destroy
+  return term
+})))
+onBeforeUnmount(() => destroyTerminal?.())
 
 // The workbench mounts once the starter is restored: its tree is the VM's project.
 // Its module starts loading now, alongside the VM's boot.
@@ -32,8 +39,6 @@ async function share() {
   await navigator.clipboard?.writeText(url).catch(() => {})
   toast.add({ title: 'Share Link Copied', description: 'It holds the files you added, changed or deleted', color: 'success' })
 }
-
-watch(logs, () => nextTick(() => logEl.value?.scrollTo({ top: logEl.value.scrollHeight })))
 
 const phaseLabel: Record<string, string> = {
   idle: 'Waiting…', booting: 'Booting VM…', downloading: 'Downloading starter…', restoring: 'Restoring starter…',
@@ -159,6 +164,13 @@ const terminalOpen = ref(true)
               </li>
             </ol>
           </div>
+          <div v-else-if="!serving" class="absolute inset-0 grid place-items-center bg-default p-6 text-center" data-testid="stopped">
+            <div class="flex flex-col items-center gap-2">
+              <UIcon name="i-lucide-circle-pause" class="size-6 text-muted" />
+              <p class="text-sm font-medium text-highlighted">nuxt dev is not running</p>
+              <p class="text-xs text-muted">Run <code class="font-mono text-highlighted">nuxt dev</code> in the terminal to start it again.</p>
+            </div>
+          </div>
         </div>
 
         <div class="shrink-0 border-t border-default flex flex-col" :class="terminalOpen ? 'h-72' : ''">
@@ -170,7 +182,9 @@ const terminalOpen = ref(true)
             Terminal
             <UIcon name="i-lucide-chevron-down" class="ms-auto size-4 text-muted transition-transform" :class="!terminalOpen && 'rotate-180'" />
           </button>
-          <pre v-show="terminalOpen" id="terminal" ref="logEl" class="flex-1 min-h-0 overflow-auto p-4 text-sm font-mono whitespace-pre-wrap">{{ logs || 'No output yet' }}</pre>
+          <div v-show="terminalOpen" id="terminal" class="flex-1 min-h-0 py-2 ps-4 pe-1">
+            <div ref="terminalEl" class="size-full" data-testid="terminal" />
+          </div>
         </div>
       </UDashboardPanel>
     </UDashboardGroup>

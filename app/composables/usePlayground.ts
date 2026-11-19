@@ -1,4 +1,5 @@
-import type { Vivari as VivariInstance, VivariProcess } from '@vivari/core'
+import type { Vivari as VivariInstance } from '@vivari/core'
+import type { Terminal } from '@xterm/xterm'
 import type { FileSystem } from 'codelet/workbench'
 
 export const APP_DIR = '/home/user/app'
@@ -57,6 +58,34 @@ async function decodeFiles(encoded: string): Promise<Record<string, string | nul
   return JSON.parse(await new Response(stream).text())
 }
 
+// Prints the path of each entry that changes in the project, relative to it, one per
+// line. It runs in the VM because vivari.fs.watch reports only the page's own
+// writes, not a process's (npm, nuxt). One fs.watch per directory: Node's recursive
+// watch, as Vivari runs it, throws on a file npm removes while it is being listed,
+// and Vivari's fs.watch needs absolute paths.
+const WATCHER = `
+const fs = require('node:fs')
+const root = ${JSON.stringify(APP_DIR)}
+const hidden = new Set(${JSON.stringify(HIDDEN)})
+const watched = new Set()
+function add(dir) {
+  if (watched.has(dir)) return
+  watched.add(dir)
+  try {
+    const watcher = fs.watch(dir, (_, name) => {
+      if (!name || hidden.has(name)) return
+      const path = dir + '/' + name
+      console.log(path.slice(root.length + 1))
+      try { if (fs.statSync(path).isDirectory()) add(path) } catch {}
+    })
+    watcher.on('error', () => { watcher.close(); watched.delete(dir) })
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }))
+      if (entry.isDirectory() && !hidden.has(entry.name)) add(dir + '/' + entry.name)
+  } catch { watched.delete(dir) }
+}
+add(root)
+`
+
 export function usePlayground() {
   const phase = ref<Phase>('idle')
   const error = ref<string | null>(null)
@@ -65,17 +94,19 @@ export function usePlayground() {
   const download = ref<{ loaded: number, total?: number }>({ loaded: 0 })
   const logs = ref('')
   const previewUrl = ref<string | null>(null)
+  // Whether port 3000 answers: false once nuxt dev stops, until it serves again.
+  const serving = ref(false)
   // The editor's copy of the project, keyed by `/`-rooted paths inside APP_DIR.
   const fs = shallowRef<FileSystem | null>(null)
   // The starter as restored, for Share, keyed like share links: no leading slash.
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
-  let devProcess: VivariProcess | null = null
   let vmSync: ReturnType<typeof sync> | null = null
   // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
   const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
-  async function start(iframe: HTMLIFrameElement) {
+  /** Starts the VM; `terminal` is where its shell runs, awaited just before it starts. */
+  async function start(iframe: HTMLIFrameElement, terminal: Promise<Terminal>) {
     mark('start')
     try {
       // The editor's ~190 kB (gzipped) loads while the VM boots, not before it.
@@ -149,25 +180,69 @@ export function usePlayground() {
 
       phase.value = 'starting'
       vivari.attachPreview(iframe)
+      vivari.on('port', (port, kind) => {
+        if (port === PORT && kind === 'close') serving.value = false
+      })
       vivari.on('server-ready', (port, url) => {
-        if (port !== PORT || timings.serverReady) return
+        if (port !== PORT) return
+        const stopped = !serving.value
+        serving.value = true
+        if (timings.serverReady) {
+          // nuxt dev reports ready more than once while it starts; only a server that
+          // stopped and came back (restarted from the terminal) reloads the preview,
+          // on the page it was showing.
+          if (stopped) {
+            const at = iframe.contentWindow?.location.href
+            iframe.src = at?.startsWith('http') ? at : url
+          }
+          return
+        }
         mark('serverReady')
         phase.value = 'rendering'
         previewUrl.value = url
         watchPreview(iframe)
       })
-      devProcess = await vivari.spawn('node', ['node_modules/nuxt/bin/nuxt.mjs', 'dev', '--port', String(PORT)], {
-        cwd: APP_DIR,
-        env: { NUXT_TELEMETRY_DISABLED: '1', PORT: String(PORT) }
-      })
+      await openShell(vivari, await terminal, `nuxt dev --port ${PORT}`)
       mark('spawn')
-      void (async () => {
-        for await (const chunk of devProcess!.output) logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
-      })()
     } catch (e) {
       phase.value = 'error'
       error.value = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
     }
+  }
+
+  // Vivari's interactive `sh`, on a TTY sized to the terminal: it edits the line,
+  // keeps history, and turns Ctrl+C into a SIGINT for the command in the foreground.
+  // `run` is typed into the first one; after `exit`, a fresh shell takes its place.
+  async function openShell(vm: VivariInstance, term: Terminal, run?: string) {
+    const shell = await vm.spawn('sh', [], {
+      cwd: APP_DIR,
+      env: {
+        NUXT_TELEMETRY_DISABLED: '1',
+        PORT: String(PORT),
+        PATH: `${APP_DIR}/node_modules/.bin:/bin`,
+        ...run && { VV_RUN: run }
+      },
+      terminal: { cols: term.cols, rows: term.rows }
+    })
+    const input = shell.input.getWriter()
+    const subscriptions = [
+      term.onData(data => void input.write(data)),
+      term.onResize(size => shell.resize(size))
+    ]
+    // xterm may have fitted itself to the panel while the shell was starting.
+    shell.resize({ cols: term.cols, rows: term.rows })
+    void (async () => {
+      for await (const chunk of shell.output) {
+        term.write(chunk)
+        logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
+      }
+    })()
+    void shell.exit.then(() => {
+      for (const s of subscriptions) s.dispose()
+      if (vm.destroyed) return
+      term.write('\r\n')
+      return openShell(vm, term)
+    })
   }
 
   // The preview first shows Nuxt CLI's "Starting Nuxt..." page, which reloads
@@ -190,7 +265,7 @@ export function usePlayground() {
   // Keeps the editor's FileSystem and the VM's directory the same, both ways. An
   // edit reaches the VM when its file is saved (Mod-S); a created, deleted or renamed
   // path goes 300 ms after its last change. The VM's own changes (nuxt, the terminal)
-  // come back through its watcher. `synced` is what the VM holds for each file as far
+  // come back through WATCHER. `synced` is what the VM holds for each file as far
   // as the editor knows: a file is unsaved while its text differs from it, and a
   // watcher event the editor's own write caused is told apart by it.
   function sync(vm: VivariInstance, files: FileSystem) {
@@ -238,15 +313,20 @@ export function usePlayground() {
       }
     }
     const seen = new Map<string, ReturnType<typeof setTimeout>>()
-    vm.fs.watch(APP_DIR, ({ path }) => {
-      if (!path.startsWith(`${APP_DIR}/`)) return
-      const rel = path.slice(APP_DIR.length)
-      if (rel.split('/').some(segment => HIDDEN.includes(segment))) return
-      clearTimeout(seen.get(rel))
-      seen.set(rel, setTimeout(() => {
-        seen.delete(rel)
-        fromVM(rel).catch(e => console.error('[sync] from VM', rel, e))
-      }, 50))
+    void vm.spawn('node', ['-e', WATCHER]).then(async (watcher) => {
+      let rest = ''
+      for await (const chunk of watcher.stdout) {
+        const lines = (rest + chunk).split('\n')
+        rest = lines.pop()!
+        for (const line of lines) {
+          const rel = `/${line}`
+          clearTimeout(seen.get(rel))
+          seen.set(rel, setTimeout(() => {
+            seen.delete(rel)
+            fromVM(rel).catch(e => console.error('[sync] from VM', rel, e))
+          }, 50))
+        }
+      }
     })
 
     function isSaved(path: string) {
@@ -277,5 +357,5 @@ export function usePlayground() {
   const save = (path: string) => vmSync?.save(path)
   const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
 
-  return { phase, error, timings, download, logs, previewUrl, fs, start, shareUrl, save, isSaved }
+  return { phase, error, timings, download, logs, previewUrl, serving, fs, start, shareUrl, save, isSaved }
 }

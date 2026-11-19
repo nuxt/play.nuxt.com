@@ -92,22 +92,61 @@ if (!h.kernel.exists(`${DIR}/node_modules/.pnpm/node_modules/@rolldown/binding-w
   process.exit(1);
 }
 
-// Of the store and the cache, keep only what `pnpm add` reads about packages
-// already installed, which without them took minutes in the browser:
+// The default snapshot drops what nothing reads while `nuxt dev` runs: type
+// declarations, source maps and package docs. Licenses stay.
+const prune = process.env.PRUNE !== "0";
+const DROP_FILE = /(\.d\.[cm]?ts|\.d\.ts\.map|\.map|\.md|\.markdown)$|^(readme|changelog|history|changes)(\..*)?$/i;
+const DROP_DIR = /^(__tests__|\.github)$/;
+
+// What `pnpm add` reads about the packages already installed, which without it
+// took minutes in the browser, and what a relink needs:
 // - the store's index: pnpm reads every installed package's entry, and without it
-//   downloaded all ~500 of them again. Its files are hard links to the ones in
-//   node_modules/.pnpm, which the snapshot would hold twice. pnpm imports from the
-//   store only what is not installed yet, and verifyStoreIntegrity=false keeps it
-//   from checking the files that are gone.
+//   downloaded all ~500 of them again.
+// - the store's files, which a package is imported from again when its name in
+//   .pnpm changes, as it does when what satisfies its peers changes:
+//   `pnpm add @pinia/nuxt` relinks nuxt and four of its packages, `@nuxt/ui` relinks
+//   vue, `@nuxt/content` relinks @dxup/nuxt, which only depends on packages with
+//   peers. Every store file is a hard link to a file in node_modules/.pnpm, which
+//   the snapshot would hold twice (it has no hard links), so the snapshot holds
+//   only links.json, each store file next to its twin, and the playground links
+//   them again after the restore (LINKER in app/composables/usePlayground.ts). A
+//   store file whose twin is pruned below comes back empty: the import only needs
+//   it to exist, and verifyStoreIntegrity=false keeps pnpm from checking it.
 // - the cache's record that this lockfile passed pnpm's supply-chain checks (the
 //   24-hour minimumReleaseAge), or it fetches the full metadata of every package
 //   to check them again. The packument cache next to it is left out.
-await h.kernel.start("node", ["-e", `
+const linked = await h.kernel.start("node", ["-e", `
   const fs = require("fs");
-  fs.rmSync(${JSON.stringify(`${STORE}/v11/files`)}, { recursive: true });
+  const pruned = (rel) => ${prune} && (rel.split("/").some(s => ${DROP_DIR}.test(s)) || ${DROP_FILE}.test(rel.split("/").pop()));
+  const twins = new Map();
+  const walk = (dir, inPackage) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isSymbolicLink()) continue;
+      const p = dir + "/" + e.name, rel = inPackage ? inPackage + "/" + e.name : e.name;
+      if (e.isDirectory()) walk(p, rel);
+      // One store file can back several files (a LICENSE many packages share);
+      // any of them that survives the pruning will do.
+      else if (!twins.get(fs.statSync(p).ino)) twins.set(fs.statSync(p).ino, pruned(rel) ? null : p);
+    }
+  };
+  for (const entry of fs.readdirSync("node_modules/.pnpm"))
+    if (entry !== "node_modules" && fs.statSync("node_modules/.pnpm/" + entry).isDirectory()) walk("node_modules/.pnpm/" + entry, "");
+  const files = ${JSON.stringify(`${STORE}/v11/files`)};
+  const links = [];
+  let kept = 0;
+  for (const dir of fs.readdirSync(files)) for (const name of fs.readdirSync(files + "/" + dir)) {
+    const p = files + "/" + dir + "/" + name, { ino } = fs.statSync(p);
+    if (!twins.has(ino)) { kept++; continue; }
+    links.push([dir + "/" + name, twins.get(ino)]);
+    fs.unlinkSync(p);
+  }
+  fs.writeFileSync(${JSON.stringify(`${STORE}/v11/links.json`)}, JSON.stringify(links));
   for (const name of fs.readdirSync(${JSON.stringify(CACHE)}))
     if (name !== "lockfile-verified.jsonl") fs.rmSync(${JSON.stringify(CACHE)} + "/" + name, { recursive: true });
-`], { cwd: DIR, env: pnpmEnv });
+  console.log("store: " + links.length + " files to link at boot, " + kept + " kept without a twin");
+`], { cwd: DIR, env: pnpmEnv, capture: true });
+console.log((linked.stdout || "").trim() || linked.stderr);
+if (linked.code !== 0) process.exit(1);
 if (!h.kernel.exists(`${CACHE}/lockfile-verified.jsonl`)) {
   console.log("pnpm did not record the lockfile's supply-chain verification");
   process.exit(1);
@@ -135,17 +174,12 @@ async function writeSnapshot(out, extra = {}) {
   writeFileSync(out.replace(/\.vvsnap$/, ".json"), JSON.stringify(meta, null, 2));
   console.log(`snapshot: ${(snap.bytes.length / 1048576).toFixed(1)} MB (raw ${(snap.rawBytes / 1048576).toFixed(1)} MB), ${snap.files} files -> ${relative(HERE, out)}`);
 }
-const prune = process.env.PRUNE !== "0";
 // FULL=1 also keeps the unpruned snapshot, for comparison; deployments do not need it.
 if (!prune) await writeSnapshot(OUT);
 else if (process.env.FULL === "1") await writeSnapshot(OUT.replace(/\.vvsnap$/, "-full.vvsnap"));
 
-// The default snapshot drops what nothing reads while `nuxt dev` runs: type
-// declarations, source maps and package docs. Licenses stay.
 if (prune) {
   const fs = h.kernelFs.fs;
-  const DROP_FILE = /(\.d\.[cm]?ts|\.d\.ts\.map|\.map|\.md|\.markdown)$|^(readme|changelog|history|changes)(\..*)?$/i;
-  const DROP_DIR = /^(__tests__|\.github)$/;
   let files = 0, bytes = 0;
   const walk = (dir) => {
     for (const name of fs.readdir(dir)) {

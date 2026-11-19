@@ -80,8 +80,34 @@ const VM_ENV = {
   // lockfile passed pnpm's supply-chain checks.
   pnpm_config_store_dir: `${APP_DIR}/node_modules/.pnpm-store`,
   pnpm_config_cache_dir: `${APP_DIR}/node_modules/.pnpm-cache`,
-  pnpm_config_verify_store_integrity: 'false'
+  pnpm_config_verify_store_integrity: 'false',
+  // pnpm 11 fails an install whose dependencies have build scripts it did not run
+  // (vue-demi's, under @nuxt/ui, @nuxt/content and @nuxt/image) after installing
+  // everything; this makes that the warning pnpm 10 printed.
+  pnpm_config_strict_dep_builds: 'false'
 }
+
+// Links the pnpm store's files back to their twins in node_modules/.pnpm: the
+// snapshot has no hard links, so it carries only the list (see
+// scripts/build-starter-snapshot.mjs). pnpm imports a package from them when it
+// relinks it, as a new peer makes it do (`pnpm add @pinia/nuxt`).
+const LINKER = `
+const fs = require('node:fs')
+const root = ${JSON.stringify(APP_DIR)}
+const files = root + '/node_modules/.pnpm-store/v11/files'
+const list = files + '/../links.json'
+if (fs.existsSync(list)) {
+  const dirs = new Set()
+  for (const [file, twin] of JSON.parse(fs.readFileSync(list, 'utf8'))) {
+    const to = files + '/' + file
+    const dir = to.slice(0, to.lastIndexOf('/'))
+    if (!dirs.has(dir)) { fs.mkdirSync(dir, { recursive: true }); dirs.add(dir) }
+    if (fs.existsSync(to)) continue
+    if (twin) fs.linkSync(root + '/' + twin, to)
+    else fs.writeFileSync(to, '')
+  }
+}
+`
 
 // Prints the path of each entry that changes in the project, relative to it, one per
 // line. It runs in the VM because vivari.fs.watch reports only the page's own
@@ -192,6 +218,10 @@ export function usePlayground() {
       }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
+      // Not awaited: nothing before the first `pnpm add` needs it.
+      void vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
+        if (await linker.exit) console.error('[pnpm store]', await linker.output.text())
+      })
 
       const exported = await vivari.export(APP_DIR, { exclude: HIDDEN })
       for (const file of exported.files) original[file.path] = toText(file.path, file.contents)

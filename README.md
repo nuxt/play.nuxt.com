@@ -14,10 +14,13 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   Vivari's VM (headless, in Node), so the wasm32 bindings the browser needs are
   picked, and packs it with the op `vivari.restore()` reads into
   `nuxt-minimal.vvsnap`, pruned of type declarations, source maps and package docs
-  (32.3 MB, 7,305 files). pnpm runs with the store and cache the terminal's pnpm
+  (33.2 MB, 7,306 files). pnpm runs with the store and cache the terminal's pnpm
   uses, inside `node_modules`, and the snapshot keeps the store's index and the
   lockfile's supply-chain verdict from them, so `pnpm add` in the browser only adds
-  the new package. `PRUNE=0` writes it unpruned instead; `FULL=1` also
+  the new package. The store's files are hard links to `node_modules/.pnpm`, which
+  the snapshot cannot hold, so it carries their list (`links.json`) and the
+  playground links them again after the restore; pnpm needs them when a new peer
+  relinks a package (`@pinia/nuxt` relinks `nuxt`). `PRUNE=0` writes it unpruned instead; `FULL=1` also
   writes the unpruned `nuxt-minimal-full.vvsnap`. `WARM=1` also runs `nuxt dev` once so
   `.nuxt` and Vite's cache ship in it; that measured no faster.
 - `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while

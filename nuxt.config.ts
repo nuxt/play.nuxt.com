@@ -24,7 +24,10 @@ export default defineNuxtConfig({
     // The SDK's content-hashed workers and Wasm. Without this Vercel serves them
     // must-revalidate, and its 304s drop COEP, so WebKit intermittently refuses
     // a re-fetched process worker and nuxt dev never starts.
-    '/assets/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=31536000, immutable' } }
+    '/assets/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=31536000, immutable' } },
+    // The Modules panel's catalog. nuxt.com sends no CORS headers, so the page reads it
+    // through this origin.
+    '/api/modules': { proxy: 'https://nuxt.com/api/v1/modules' }
   },
   vite: {
     server: { headers: isolation },

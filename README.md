@@ -36,6 +36,14 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   then; created, deleted and renamed files go right away, and the VM's own changes
   (npm, nuxt) come back through a small `fs.watch` process in the VM
   (`vivari.fs.watch` reports only the page's writes).
+- `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
+  activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
+  (search, category, icons, Official badge). Installed is read from `package.json`
+  and `nuxt.config.ts`. Install runs `npm install <pkg>` in the VM and then adds it
+  to `modules` with magicast, as `nuxi module add` does; the config edit restarts
+  `nuxt dev` with the module. Uninstall runs `npm uninstall` and removes it again.
+  npm rather than pnpm, because the starter is npm-installed and pnpm's first
+  `pnpm add` reinstalls its whole tree.
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by
@@ -92,6 +100,13 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (see `nuxt.config.ts`).
 
 ## Known issues found
+
+- Nuxt asks "Do you want to install @nuxt/image package?" when a page uses `<NuxtImg>`
+  without the module (after Uninstall, say). Consola's prompt fails in Vivari's TTY
+  (`dest.on is not a function`) and `nuxt dev` stops; run it again from the terminal.
+- @nuxt/image's default IPX provider does not run in Vivari: `/_ipx/…` answers 500,
+  "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
+  the image needs another provider.
 
 - `@vivari/core` 1.3.2 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at

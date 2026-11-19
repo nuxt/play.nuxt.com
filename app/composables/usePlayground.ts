@@ -7,6 +7,13 @@ export const PORT = 3000
 // Left out of the explorer and the sync: dependencies and what nuxt dev generates.
 const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
+/** The project inside the VM; paths are `/`-rooted inside APP_DIR. */
+export interface Project {
+  exec(command: string, args: string[]): Promise<{ code: number, output: string }>
+  read(path: string): Promise<string>
+  write(path: string, text: string): Promise<void>
+}
+
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'starting' | 'rendering' | 'ready' | 'error'
 
 /** One timestamp per step of a cold start, in ms since navigation start. */
@@ -357,5 +364,22 @@ export function usePlayground() {
   const save = (path: string) => vmSync?.save(path)
   const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
 
-  return { phase, error, timings, download, logs, previewUrl, serving, fs, start, shareUrl, save, isSaved }
+  // The project on the VM's disk, for the Modules panel: what it changes there comes
+  // back to the editor through WATCHER, as the terminal's changes do.
+  const project: Project = {
+    async exec(command, args) {
+      if (!vivari) throw new Error('The VM is not running')
+      const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: { NUXT_TELEMETRY_DISABLED: '1' } })
+      const [code, output] = await Promise.all([proc.exit, proc.output.text()])
+      return { code, output: stripAnsi(output) }
+    },
+    async read(path) {
+      return new TextDecoder().decode(await vivari!.fs.readFile(APP_DIR + path))
+    },
+    async write(path, text) {
+      await vivari!.fs.writeFile(APP_DIR + path, text)
+    }
+  }
+
+  return { phase, error, timings, download, logs, previewUrl, serving, fs, project, start, shareUrl, save, isSaved }
 }

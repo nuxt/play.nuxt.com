@@ -7,6 +7,8 @@ import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
 import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
+import type { Project } from './composables/usePlayground'
+import { modules } from './modules'
 
 // A codelet theme is plain colors, so its chrome is read off Nuxt UI's semantic tokens
 // as they resolve in the current color mode. Syntax colors are GitHub's light and dark
@@ -47,8 +49,8 @@ export interface SaveTarget {
   isSaved: (path: string) => boolean
 }
 
-/** Mounts the workbench over `files`; returns its teardown. */
-export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget) {
+/** Mounts the workbench over `files`, the editor's copy of `project`; returns its teardown. */
+export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project) {
   // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab
   // and in the explorer. That is a decoration rather than codelet's own unsaved dot:
   // in codelet 0.2.0, deleting a selection in a tab it holds unsaved loops the editor
@@ -87,7 +89,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       vm.save(path)
       refresh([path])
     },
-    extensions: [unsaved, search, html(), json(), ...ts]
+    extensions: [unsaved, search, modules(files, project), html(), json(), ...ts]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))

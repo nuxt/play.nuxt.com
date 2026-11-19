@@ -51,6 +51,20 @@ body:has([data-dragging="true"]) iframe {
   pointer-events: none;
 }
 
+/* The workbench's unsaved marker, a file decoration (app/workbench.ts) and the only one
+   registered: its tab (titled by the decoration's tooltip) and its explorer row, the
+   one with a badge. */
+.cl-tab[title^="Unsaved"] > span:not(.cl-tab-end),
+.cl-sidebar .cl-row:has(> span[style*="font-size: 11px"]) {
+  @apply text-info!;
+}
+/* Its ● glyph sits at a different height in every font, so it is drawn as a circle,
+   which the row's flexbox centers on the file name. */
+.cl-tab[title^="Unsaved"] > span[style*="font-size: 11px"],
+.cl-sidebar .cl-row > span[style*="font-size: 11px"] {
+  @apply size-2 rounded-full bg-current text-[0px]!;
+}
+
 @media (pointer: fine) and (not (any-pointer: coarse)) {
   html {
     overscroll-behavior-y: none;

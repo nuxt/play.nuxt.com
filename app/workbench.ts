@@ -70,7 +70,8 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
     activate(context, vscode, codelet) {
       const changed = new vscode.EventEmitter<Uri[]>()
       refresh = paths => changed.fire(paths.map(p => vscode.Uri.file(p)))
-      const mark = new vscode.FileDecoration('●', `Unsaved: press ${/mac|iphone|ipad/i.test(navigator.platform) ? '⌘S' : 'Ctrl+S'} to save`, new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'))
+      // No color: codelet only paints from its own table, so main.css gives it Nuxt UI's info.
+      const mark = new vscode.FileDecoration('●', `Unsaved: press ${/mac|iphone|ipad/i.test(navigator.platform) ? '⌘S' : 'Ctrl+S'} to save`)
       context.subscriptions.push(changed, vscode.window.registerFileDecorationProvider({
         onDidChangeFileDecorations: changed.event,
         provideFileDecoration: uri => vm.isSaved(uri.path) ? undefined : mark

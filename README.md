@@ -50,7 +50,8 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   to `modules` with magicast, as `nuxi module add` does; the config edit restarts
   `nuxt dev` with the module. Uninstall runs `pnpm remove` and removes it again.
   pnpm, because the starter is pnpm-installed and npm fails on pnpm's `node_modules`.
-  A toast (Nuxt UI's `toast.promise`) follows each one through pnpm, the config edit
+  A toast (Nuxt UI's `toast.promise`) follows each one through pnpm (with its live
+  resolved/reused/downloaded counts), the config edit
   and Nuxt's restart, read off the terminal, then says what pnpm did and how long the
   restart took, or why it failed.
 

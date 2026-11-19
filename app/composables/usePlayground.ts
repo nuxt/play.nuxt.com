@@ -9,7 +9,8 @@ const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
 /** The project inside the VM; paths are `/`-rooted inside APP_DIR. */
 export interface Project {
-  exec(command: string, args: string[]): Promise<{ code: number, output: string }>
+  /** Runs a command in the project; `onLine` gets each line of its output as it comes. */
+  exec(command: string, args: string[], onLine?: (line: string) => void): Promise<{ code: number, output: string }>
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
   /**
@@ -419,11 +420,20 @@ export function usePlayground() {
   // The project on the VM's disk, for the Modules panel: what it changes there comes
   // back to the editor through WATCHER, as the terminal's changes do.
   const project: Project = {
-    async exec(command, args) {
+    async exec(command, args, onLine) {
       if (!vivari) throw new Error('The VM is not running')
       const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: VM_ENV })
-      const [code, output] = await Promise.all([proc.exit, proc.output.text()])
-      return { code, output: stripAnsi(output) }
+      let output = ''
+      let rest = ''
+      for await (const chunk of proc.output) {
+        const text = stripAnsi(chunk)
+        output += text
+        const lines = (rest + text).split('\n')
+        rest = lines.pop()!
+        for (const line of lines) onLine?.(line)
+      }
+      if (rest) onLine?.(rest)
+      return { code: await proc.exit, output }
     },
     async read(path) {
       return new TextDecoder().decode(await vivari!.fs.readFile(APP_DIR + path))

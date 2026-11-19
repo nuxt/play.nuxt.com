@@ -27,6 +27,17 @@ const INSTALLER = {
     const took = output.match(/Done in (\S+)/)?.[1]
     return [changed.join(', '), took && `in ${took}`].filter(Boolean).join(' ') || undefined
   },
+  /**
+   * What a line of its output says it is doing, for the toast: pnpm without a TTY
+   * prints "Progress: resolved 35, reused 22, downloaded 1, added 0" as it goes and
+   * "Packages: +7 -5" before linking. Undefined for its other lines, such as warnings
+   * and the +/- bar.
+   */
+  progress: (line: string) => {
+    let m = line.match(/^Progress: resolved (\d+), reused (\d+), downloaded (\d+), added (\d+)/)
+    if (m) return `Resolving packages: ${m[1]} resolved, ${m[2]} reused, ${m[3]} downloaded, ${m[4]} added`
+    if ((m = line.match(/^Packages: (.+)$/))) return `Linking packages (${m[1]!.trim()})…`
+  },
   /** The line of a failure that says why, such as "[ERR_PNPM_FETCH_404] GET …: Not Found - 404". */
   reason: (output: string) => output.match(/\[(ERR_PNPM_\w+)\] (.+)/)?.[2]
 }
@@ -140,7 +151,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         const work = Promise.resolve().then(async () => {
           // The installer first, nuxt.config.ts last, both ways: only the config edit
           // restarts Nuxt, so it restarts once, on a finished node_modules.
-          const summary = await install(action, npm)
+          const summary = await install(action, npm, step)
           step(installing ? `Adding it to modules in nuxt.config.ts…` : `Removing it from modules in nuxt.config.ts…`)
           const changed = await editModules(project, (list) => {
             const at = list.findIndex(entry => entryName(entry) === npm)
@@ -190,8 +201,11 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         return (INSTALLER.reason(message) ?? message.split('\n')[0]!).slice(0, 200)
       }
       /** Runs the installer; resolves with what it did, such as "pnpm: added ms 2.1.3 in 4.5s." */
-      async function install(action: 'install' | 'uninstall', pkg: string) {
-        const { code, output } = await project.exec(INSTALLER.command, [...INSTALLER.args[action], pkg])
+      async function install(action: 'install' | 'uninstall', pkg: string, step: (description: string) => void) {
+        const { code, output } = await project.exec(INSTALLER.command, [...INSTALLER.args[action], pkg], (line) => {
+          const now = INSTALLER.progress(line.trim())
+          if (now) step(now)
+        })
         // Its last lines say what went wrong; the rest is its progress.
         if (code !== 0) throw new Error(`${commandLine(action, pkg)} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
         const summary = INSTALLER.summary(output)

@@ -39,7 +39,7 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
   server, switches to a 390 px mobile width, and opens it in a new tab, which the
   Service Worker routes back to this tab's VM), terminal (`app/terminal.ts`: xterm on Vivari's interactive
-  `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i` and `pnpm add` run
+  `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i`, `pnpm add` and `nuxt add ui` run
   the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash). The workbench's in-memory
   `FileSystem` and the VM's project directory are synced both ways in
@@ -107,7 +107,7 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 ## Setup
 
 `@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
-vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame.tgz`: a program's stdout is a TTY when it
+vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path.tgz`: a program's stdout is a TTY when it
 writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
 Ctrl+C is one SIGINT. Without it `nuxt dev` prints
 plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
@@ -123,10 +123,14 @@ takes over 15 s, to say what is still open before it exits anyway, and the
 TypeError left `q` stuck at "Cleaning up..." instead. The preview Service Worker drops
 `X-Frame-Options`, and CSP's `frame-ancestors`, from preview responses: Nitro's error handler, which Nuxt's uses,
 sends `DENY` on every error page, so an app that threw showed the browser's broken-frame
-page in the preview while its pop-out tab showed Nuxt's error. All of them are
+page in the preview while its pop-out tab showed Nuxt's error. And `/bin`'s programs are
+on `PATH` under their bare names, pnpm before its first use too: Nuxt's CLI looks for
+`pnpm` on `PATH` itself before `nuxt add` or `nuxt module add` installs with it, found
+only `/bin/pnpm.js` (or nothing, before pnpm's first download) and stopped at
+"`pnpm` was not found". All of them are
 [#52](https://github.com/maitrungduc1410/vivari/pull/52). The fixes are
 applied to the built `process-worker` and `kernel-worker`, which were renamed with the
-debugger (`-fenKv4gp`) because `/assets/**` is served immutable, and to `sw.js`, which is
+debugger (`-3JnamVvv`) because `/assets/**` is served immutable, and to `sw.js`, which is
 served no-cache; once they ship, depend on the
 npm release again. 1.3.4 is the first release with every other fix the playground
 needs, all found while bringing Nuxt up in it:

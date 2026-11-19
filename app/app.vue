@@ -29,7 +29,7 @@ let destroyWorkbench: (() => void) | undefined
 watch(fs, async (files) => {
   if (!files || destroyWorkbench) return
   const { mountWorkbench } = await workbenchModule
-  destroyWorkbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project)
+  destroyWorkbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, toast)
 })
 onBeforeUnmount(() => destroyWorkbench?.())
 

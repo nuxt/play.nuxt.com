@@ -47,6 +47,9 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   to `modules` with magicast, as `nuxi module add` does; the config edit restarts
   `nuxt dev` with the module. Uninstall runs `pnpm remove` and removes it again.
   pnpm, because the starter is pnpm-installed and npm fails on pnpm's `node_modules`.
+  A toast (Nuxt UI's `toast.promise`) follows each one through pnpm, the config edit
+  and Nuxt's restart, read off the terminal, then says what pnpm did and how long the
+  restart took, or why it failed.
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by

@@ -1,4 +1,5 @@
 // codelet's workbench, imported dynamically by app.vue so it loads while the VM boots.
+import type { useToast } from '@nuxt/ui/composables'
 import { defineExtension, type Uri } from 'codelet/extensions'
 import { html } from 'codelet/extensions/lsp/html'
 import { json } from 'codelet/extensions/lsp/json'
@@ -50,7 +51,7 @@ export interface SaveTarget {
 }
 
 /** Mounts the workbench over `files`, the editor's copy of `project`; returns its teardown. */
-export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project) {
+export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project, toast: ReturnType<typeof useToast>) {
   // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab
   // and in the explorer. That is a decoration rather than codelet's own unsaved dot:
   // in codelet 0.2.0, deleting a selection in a tab it holds unsaved loops the editor
@@ -89,7 +90,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       vm.save(path)
       refresh([path])
     },
-    extensions: [unsaved, search, modules(files, project), html(), json(), ...ts]
+    extensions: [unsaved, search, modules(files, project, toast), html(), json(), ...ts]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))

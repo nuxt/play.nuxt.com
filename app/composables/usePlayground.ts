@@ -12,6 +12,11 @@ export interface Project {
   exec(command: string, args: string[]): Promise<{ code: number, output: string }>
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
+  /**
+   * Resolves once nuxt dev has rebuilt after a change, with how long that took, or
+   * with the error line it printed instead; null when it says neither within `ms`.
+   */
+  restarted(ms?: number): Promise<{ took: number, error?: string } | null>
 }
 
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'starting' | 'rendering' | 'ready' | 'error'
@@ -122,6 +127,8 @@ export function usePlayground() {
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
   let vmSync: ReturnType<typeof sync> | null = null
+  // Each chunk the shell prints, without ANSI codes, for Project.restarted.
+  const outputListeners = new Set<(text: string) => void>()
   // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
   const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
@@ -254,7 +261,9 @@ export function usePlayground() {
     void (async () => {
       for await (const chunk of shell.output) {
         term.write(chunk)
-        logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
+        const text = stripAnsi(chunk)
+        logs.value = (logs.value + text).slice(-20000)
+        for (const listener of outputListeners) listener(text)
       }
     })()
     void shell.exit.then(() => {
@@ -391,6 +400,28 @@ export function usePlayground() {
     },
     async write(path, text) {
       await vivari!.fs.writeFile(APP_DIR + path, text)
+    },
+    // Read off the terminal: nuxt dev reports neither a restart nor its failure any
+    // other way. Each rebuild ends with Nitro's line, and a module that breaks it
+    // prints an ERROR (or crashes the process) first.
+    restarted(ms = 60_000) {
+      return new Promise((resolve) => {
+        const from = performance.now()
+        let seen = ''
+        const done = (result: { took: number, error?: string } | null) => {
+          outputListeners.delete(listen)
+          clearTimeout(timer)
+          resolve(result)
+        }
+        const listen = (text: string) => {
+          seen += text
+          const failed = seen.match(/^.*\b(?:ERROR|Unhandled error)\b.*$/m)
+          if (failed) done({ took: performance.now() - from, error: failed[0].replace(/^[\s●✖]+/, '').trim() })
+          else if (seen.includes('Nuxt Nitro server built')) done({ took: performance.now() - from })
+        }
+        const timer = setTimeout(() => done(null), ms)
+        outputListeners.add(listen)
+      })
     }
   }
 

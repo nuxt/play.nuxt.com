@@ -1,5 +1,6 @@
 {
   "servicePorts": {
-    "vbuild-sim": 30117
+    "vbuild-sim": 30117,
+    "play": 30623
   }
 }

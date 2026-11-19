@@ -420,7 +420,9 @@ export function usePlayground() {
 
   // The preview first shows Nuxt CLI's "Starting Nuxt..." page, which reloads
   // itself; the app counts as rendered once #__nuxt is in the document, and as
-  // hydrated once Vue has mounted on it.
+  // hydrated once Vue has mounted on it. An error page the server rendered without the
+  // app (Nitro's, for a Vite error) never hydrates: the start is over once it shows, so
+  // the preview bar can reload it after a fix. The loading screen answers 503.
   function watchPreview(iframe: HTMLIFrameElement) {
     const timer = setInterval(() => {
       let doc: Document | null = null
@@ -429,6 +431,12 @@ export function usePlayground() {
       if (root && !timings.firstRender && root.childElementCount > 0) mark('firstRender')
       if (root?.__vue_app__ && !timings.hydrated) {
         mark('hydrated')
+        phase.value = 'ready'
+        clearInterval(timer)
+      }
+      // responseStatus is 0 where the browser does not report it.
+      const status = (doc?.defaultView?.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus ?? 0
+      if (!root && doc?.readyState === 'complete' && status >= 400 && status !== 503) {
         phase.value = 'ready'
         clearInterval(timer)
       }
@@ -452,8 +460,10 @@ export function usePlayground() {
     iframe.addEventListener('load', () => {
       if (previewUrl.value) previewLoaded.value = true
       read()
-      const win = iframe.contentWindow as (Window & { navigation?: EventTarget }) | null
-      win?.navigation?.addEventListener('currententrychange', read)
+      try {
+        const win = iframe.contentWindow as (Window & { navigation?: EventTarget }) | null
+        win?.navigation?.addEventListener('currententrychange', read)
+      } catch { /* a browser error page is cross-origin */ }
     })
   }
 

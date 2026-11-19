@@ -107,7 +107,7 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 ## Setup
 
 `@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
-vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources.tgz`: a program's stdout is a TTY when it
+vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame.tgz`: a program's stdout is a TTY when it
 writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
 Ctrl+C is one SIGINT. Without it `nuxt dev` prints
 plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
@@ -120,10 +120,14 @@ Nuxt in a new process...". A process's
 body, so on iOS each download failed with "undefined is not a function". And
 `process.getActiveResourcesInfo()` exists: Nuxt's CLI calls it when shutting down
 takes over 15 s, to say what is still open before it exits anyway, and the
-TypeError left `q` stuck at "Cleaning up..." instead. All of them are
+TypeError left `q` stuck at "Cleaning up..." instead. The preview Service Worker drops
+`X-Frame-Options`, and CSP's `frame-ancestors`, from preview responses: Nitro's error handler, which Nuxt's uses,
+sends `DENY` on every error page, so an app that threw showed the browser's broken-frame
+page in the preview while its pop-out tab showed Nuxt's error. All of them are
 [#52](https://github.com/maitrungduc1410/vivari/pull/52). The fixes are
 applied to the built `process-worker` and `kernel-worker`, which were renamed with the
-debugger (`-fenKv4gp`) because `/assets/**` is served immutable; once they ship, depend on the
+debugger (`-fenKv4gp`) because `/assets/**` is served immutable, and to `sw.js`, which is
+served no-cache; once they ship, depend on the
 npm release again. 1.3.4 is the first release with every other fix the playground
 needs, all found while bringing Nuxt up in it:
 [#46](https://github.com/maitrungduc1410/vivari/pull/46) (without it Nuxt never renders),

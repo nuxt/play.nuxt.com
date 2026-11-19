@@ -40,6 +40,38 @@ watch(fs, async (files) => {
   workbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, toast)
 })
 onBeforeUnmount(() => workbench?.destroy())
+
+// WebMCP tools for agents (./webmcp.ts), where the browser offers them.
+const webmcp = new AbortController()
+// From open_preview until the page it asked for has loaded.
+let previewLoading = false
+onMounted(() => {
+  if (!('modelContext' in document)) return
+  iframe.value!.addEventListener('load', () => { previewLoading = false }, { signal: webmcp.signal })
+  void import('./webmcp').then(({ registerTools }) => registerTools({
+    files: () => fs.value,
+    save: path => save(path),
+    share: shareLink,
+    openPreview: (path) => {
+      previewLoading = true
+      openPreview(path)
+    },
+    status() {
+      // The preview is same-origin; an error page (Nuxt's or Nitro's) is sent with its status.
+      let doc: Document | null | undefined
+      try { doc = iframe.value?.contentDocument } catch { /* a browser error page */ }
+      const status = (doc?.defaultView?.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus
+      return {
+        phase: phase.value,
+        error: error.value,
+        serving: serving.value,
+        preview: { path: previewPath.value, loading: previewLoading, status, title: doc?.title, text: status && status >= 400 ? doc?.body?.innerText.slice(0, 2000) : undefined },
+        terminal: logs.value.slice(-3000)
+      }
+    }
+  }, webmcp.signal))
+})
+onBeforeUnmount(() => webmcp.abort())
 // Below lg the code and the preview take turns, and a phone has no ⌘S: going to the
 // preview saves what was edited, so it shows the edits.
 watch(view, (shown) => {

@@ -7,7 +7,7 @@ import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
 // Left out of the explorer and the sync: dependencies and what nuxt dev generates.
-const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
+export const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
 /** The project inside the VM; paths are `/`-rooted inside APP_DIR. */
 export interface Project extends ProjectFs {

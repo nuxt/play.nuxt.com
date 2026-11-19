@@ -60,6 +60,15 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   draft or a share link asks for other packages, `pnpm install --ignore-scripts` runs
   before `nuxt dev` (about 8 s for one module). The draft is a diff, so a new
   deployment's starter still reaches the files you didn't change.
+- `server/api/share.post.ts`: share links without a browser, for agents. `POST /api/share`
+  with `{ "files": { "app/pages/index.vue": "…", "README.md": null } }` answers `{ "url" }`.
+  A link is `/#files=` and the base64url of the gzipped JSON of those files: paths inside
+  the project, each with its text, or null for a starter file to delete. Nothing is stored.
+- `app/webmcp.ts`: [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, for an agent
+  driving this tab (Chrome's own agent, Playwright, agent-browser, the MCP-B relay):
+  `get_status`, `read_file`, `write_files`, `open_preview` and `create_share_link`. They
+  register only where `document.modelContext` exists: Chrome and Edge in an origin trial,
+  which this site has no token for yet, or Chrome started with `--enable-features=WebMCP`.
 - `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge; without a category, official modules

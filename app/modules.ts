@@ -377,9 +377,13 @@ const HTML = /* html */ `<!doctype html>
 
     query.addEventListener("input", draw);
     category.addEventListener("change", draw);
+    // The host can start listening after this page has loaded, and a "ready" posted
+    // before that is lost: ask again until it answers.
+    let answered = false;
     addEventListener("message", (event) => {
       const data = event.data;
       if (!data || !Array.isArray(data.installed)) return;
+      answered = true;
       if ("catalog" in data) {
         catalog = data.catalog;
         const categories = catalog && catalog.modules ? [...new Set(catalog.modules.map((m) => m.category))].sort() : [];
@@ -392,7 +396,12 @@ const HTML = /* html */ `<!doctype html>
       draw();
       list.scrollTop = scroll;
     });
-    api.postMessage({ type: "ready" });
+    const ask = () => {
+      if (answered) return;
+      api.postMessage({ type: "ready" });
+      setTimeout(ask, 500);
+    };
+    ask();
   <\/script>
 </body>
 </html>`

@@ -22,7 +22,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   playground links them again after the restore; pnpm needs them when a new peer
   relinks a package (`@pinia/nuxt` relinks `nuxt`). `PRUNE=0` writes it unpruned instead; `FULL=1` also
   writes the unpruned `nuxt-minimal-full.vvsnap`. `WARM=1` also runs `nuxt dev` once so
-  `.nuxt` and Vite's cache ship in it; that measured no faster.
+  `.nuxt` and Vite's cache ship in it; that measured no faster. It also writes
+  the types pack, `public/types/nuxt-minimal.json` (13.7 MB, 2.2 MB gzipped): the
+  declarations the pruning drops, read by TypeScript in the VM through the `.nuxt`
+  tsconfigs, plus every `package.json` and pnpm's symlinks.
 - `app/composables/usePlayground.ts`: boots Vivari, downloads the snapshot while
   the VM boots, restores it to `/home/user/app`, runs
   `node node_modules/nuxt/bin/nuxt.mjs dev` (no npm), points the preview at port
@@ -56,13 +59,25 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   resolved/reused/downloaded counts), the config edit
   and Nuxt's restart, read off the terminal, then says what pnpm did and how long the
   restart took, or why it failed.
+- `app/lsp/`: the editor's Vue language server, [Volar](https://github.com/vuejs/language-tools)
+  (`@vue/language-service`, what vue-tsc and the VS Code extension run) in a worker
+  (`vue.worker.ts`, 1.7 MB gzipped, mostly TypeScript), spoken to over LSP by
+  codelet's `lsp()` client (`vue.ts`). It type-checks scripts and templates with
+  Nuxt's auto-imports, components and route types: it reads `.nuxt` and the
+  project from the VM, the starter's declarations from the types pack, and the
+  packages `pnpm add` installs later from the VM's `node_modules`. The VM's watcher
+  reports what changes in `.nuxt` and `node_modules`. It sees the project at
+  `/project` (`root.ts`): TypeScript never lists the filesystem's root when it
+  expands tsconfig includes. Touch screens go without it (about 0.6 GB more memory in
+  Safari). `patches/codelet@0.2.0.patch` keeps codelet's word suggestions (every word
+  in the file) out of a list the server answered, as VS Code does.
 
 Query parameters: `?snap=full` (or any `nuxt-minimal-<name>.vvsnap`) picks another
 snapshot, `?compress=1` turns Vivari's whole-file VFS compression back on (off by
 default: it makes the restore 12x slower in exchange for memory), `?nocache`
-fetches the snapshot without the HTTP cache (a first visit), `?ts=1` turns on
-codelet's TypeScript server (off by default: it does not know Nuxt's auto-imports
-yet, so `ref` and `defineNuxtConfig` show as errors).
+fetches the snapshot without the HTTP cache (a first visit), `?lsp=0` leaves out
+the Vue language server and `?lsp=1` keeps it on a touch screen, `?lspdebug` logs
+its traffic.
 
 ## Cold start (production build, headless Chromium in an Amp orb, 3 runs each)
 

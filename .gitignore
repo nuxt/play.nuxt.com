@@ -11,3 +11,4 @@ public/vendor
 public/snapshots/nuxt-minimal-devtools.*
 .vivari
 public/snapshots/nuxt-minimal-full.*
+public/types/

@@ -3,13 +3,13 @@ import type { useToast } from '@nuxt/ui/composables'
 import { defineExtension, type Uri } from 'codelet/extensions'
 import { html } from 'codelet/extensions/lsp/html'
 import { json } from 'codelet/extensions/lsp/json'
-import { typescript } from 'codelet/extensions/lsp/typescript'
 import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
 import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
 import type { Project } from './composables/usePlayground'
 import { modules } from './modules'
+import { vue } from './lsp/vue'
 
 // A codelet theme is plain colors, so its chrome is read off Nuxt UI's semantic tokens
 // as they resolve in the current color mode. Syntax colors are GitHub's light and dark
@@ -77,10 +77,13 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       context.subscriptions.push({ dispose: off })
     }
   })
-  // The TypeScript server does not know Nuxt's auto-imports or generated types yet,
-  // so every `ref` would be an error; ?ts=1 turns it on anyway. codelet 0.2.0's CSS
-  // server also validates .gitignore as CSS, so it is left out.
-  const ts = new URLSearchParams(location.search).has('ts') ? [typescript()] : []
+  // Vue's language server (lsp/vue.ts), which reads Nuxt's generated .nuxt types:
+  // auto-imports, components and template checking. It costs the tab 0.6 GB on top
+  // of the VM's (Safari, Nov 2026), which a phone's Safari may answer by reloading
+  // the page, so touch screens go without it; ?lsp=1 and ?lsp=0 decide either way.
+  // codelet 0.2.0's CSS server validates .gitignore as CSS, so it is left out.
+  const lspParam = new URLSearchParams(location.search).get('lsp')
+  const lspOn = (lspParam ? lspParam !== '0' : !matchMedia('(pointer: coarse)').matches) ? [vue(project)] : []
   const workbench = new Workbench({
     parent,
     fs: files,
@@ -90,7 +93,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       vm.save(path)
       refresh([path])
     },
-    extensions: [unsaved, search, modules(files, project, toast), html(), json(), ...ts]
+    extensions: [unsaved, search, modules(files, project, toast), html(), json(), ...lspOn]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))

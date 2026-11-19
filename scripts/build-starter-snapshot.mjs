@@ -13,7 +13,7 @@
 // dependency cache ship in the snapshot. Needs Vivari's Node harness, which is
 // repository-internal (scripts/lib/spike-harness.mjs), and pnpm vendored by
 // Vivari's scripts/vendor-pnpm.mjs (in /tmp/vv-vendor-pnpm).
-import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -47,13 +47,14 @@ writeProject(h.kernel, DIR, files);
 const VENDOR_PNPM = process.env.VV_VENDOR_PNPM || "/tmp/vv-vendor-pnpm/node_modules/pnpm";
 const VFS_PNPM = "/usr/lib/node_modules/pnpm";
 const SQLITE = "/usr/lib/vivari/sqlite3.wasm";
-(function load(hostDir, vfsDir) {
+function load(hostDir, vfsDir) {
   h.kernel.mkdirp(vfsDir);
   for (const entry of readdirSync(hostDir, { withFileTypes: true })) {
     if (entry.isDirectory()) load(join(hostDir, entry.name), `${vfsDir}/${entry.name}`);
     else if (entry.isFile()) h.kernel.writeFile(`${vfsDir}/${entry.name}`, readFileSync(join(hostDir, entry.name)));
   }
-})(VENDOR_PNPM, VFS_PNPM);
+}
+load(VENDOR_PNPM, VFS_PNPM);
 h.kernel.mkdirp("/usr/lib/vivari");
 await h.kernelFs.fs.writeLarge(SQLITE, new Uint8Array(readFileSync(join(VIVARI, "packages/runtime/vendor/sqlite/sqlite3.wasm"))));
 
@@ -151,6 +152,83 @@ if (!h.kernel.exists(`${CACHE}/lockfile-verified.jsonl`)) {
   console.log("pnpm did not record the lockfile's supply-chain verification");
   process.exit(1);
 }
+
+// The types pack (public/types/nuxt-minimal.json): the declarations the pruning
+// below drops, for the editor's language server (app/lsp/vue.worker.ts). The
+// starter's postinstall ran `nuxt prepare`, so .nuxt has the tsconfigs to read them
+// through. TypeScript runs in the VM, so it resolves pnpm's symlinks as the browser
+// sees them. The pack holds, at their real paths in node_modules/.pnpm, every
+// declaration and package.json of each package the .nuxt tsconfigs' programs read
+// and the package.json of every other package; the symlinks of node_modules, which
+// the worker follows; and TypeScript's lib files.
+const VFS_TS = "/tmp/vv-typescript";
+load(realpathSync(join(HERE, "node_modules/typescript")), VFS_TS);
+h.kernel.writeFile("/tmp/collect-types.cjs", `
+const fs = require("node:fs");
+const ts = require(${JSON.stringify(VFS_TS)});
+const root = ${JSON.stringify(DIR)};
+const nm = root + "/node_modules";
+const files = {}, links = {}, ids = new Set();
+const pnpmId = (path) => /^\\/node_modules\\/\\.pnpm\\/([^/]+)\\//.exec(path)?.[1];
+for (const config of ["tsconfig.app.json", "tsconfig.node.json", "tsconfig.shared.json"]) {
+  const parsed = ts.getParsedCommandLineOfConfigFile(root + "/.nuxt/" + config, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
+  if (!parsed) continue;
+  const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options });
+  for (const { fileName } of program.getSourceFiles()) {
+    if (fileName.startsWith(${JSON.stringify(VFS_TS + "/lib/")})) files["/node_modules/typescript/lib/" + fileName.split("/").pop()] = fs.readFileSync(fileName, "utf8");
+    else if (fileName.startsWith(nm + "/.pnpm/")) ids.add(pnpmId(fileName.slice(root.length)));
+  }
+}
+for (const id of ids) (function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const path = dir + "/" + entry.name;
+    if (entry.isDirectory()) walk(path);
+    else if (entry.isFile() && (entry.name === "package.json" || /\\.d\\.[cm]?ts$/.test(entry.name))) files[path.slice(root.length)] = fs.readFileSync(path, "utf8");
+  }
+})(nm + "/.pnpm/" + id + "/node_modules");
+// The other packages get their package.json only, which is enough for TypeScript to
+// find they have no types without asking the VM, the slow part of a start.
+for (const id of fs.readdirSync(nm + "/.pnpm")) {
+  if (ids.has(id) || !fs.existsSync(nm + "/.pnpm/" + id + "/node_modules")) continue;
+  ids.add(id);
+  const linksIn = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const path = dir + "/" + entry.name;
+      if (entry.isDirectory() && entry.name.startsWith("@")) linksIn(path);
+      else if (entry.isDirectory() && fs.existsSync(path + "/package.json")) files[path.slice(root.length) + "/package.json"] = fs.readFileSync(path + "/package.json", "utf8");
+    }
+  };
+  linksIn(nm + "/.pnpm/" + id + "/node_modules");
+}
+// Every symlink pnpm made, so the worker resolves packages installed later too.
+const linksIn = (dir) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const path = dir + "/" + entry.name;
+    if (entry.isSymbolicLink()) { try { links[path.slice(root.length)] = fs.realpathSync(path).slice(root.length) } catch {} }
+    else if (entry.isDirectory() && entry.name.startsWith("@")) linksIn(path);
+  }
+};
+// node_modules/.pnpm/node_modules is pnpm's hidden hoisting, which TypeScript also looks in.
+linksIn(nm);
+linksIn(nm + "/.pnpm/node_modules");
+for (const id of fs.readdirSync(nm + "/.pnpm")) if (fs.existsSync(nm + "/.pnpm/" + id + "/node_modules")) linksIn(nm + "/.pnpm/" + id + "/node_modules");
+fs.writeFileSync("/tmp/types-pack.json", JSON.stringify({ ids: [...ids].sort(), links, files }));
+`);
+t = Date.now();
+const collect = await h.kernel.start("node", ["/tmp/collect-types.cjs"], { cwd: DIR, env: defaultEnv(DIR), capture: true });
+if (collect.code !== 0) {
+  console.log(((collect.stdout || "") + (collect.stderr || "")).slice(-4000));
+  process.exit(1);
+}
+const packed = JSON.parse(h.kernel.readFile("/tmp/types-pack.json"));
+// And the helper types the Vue language server's generated template code
+// references, which are the worker's own (vueCompilerOptions.typesRoot).
+const vueTypes = join(HERE, "node_modules/@vue/language-core/types");
+for (const name of readdirSync(vueTypes)) packed.files[`/node_modules/@vue/language-core/types/${name}`] = readFileSync(join(vueTypes, name), "utf8");
+const typesPack = JSON.stringify(packed);
+mkdirSync(join(HERE, "public/types"), { recursive: true });
+writeFileSync(join(HERE, "public/types/nuxt-minimal.json"), typesPack);
+console.log(`types pack: ${Object.keys(packed.files).length} files of ${packed.ids.length} packages, ${Object.keys(packed.links).length} links, ${(typesPack.length / 1048576).toFixed(1)} MB in ${((Date.now() - t) / 1000).toFixed(1)}s -> public/types/nuxt-minimal.json`);
 
 if (warm) {
   const PORT = 3000;

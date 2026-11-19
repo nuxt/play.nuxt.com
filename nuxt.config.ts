@@ -21,6 +21,8 @@ export default defineNuxtConfig({
     // The SDK's preview Service Worker controls the whole origin.
     '/sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
     '/snapshots/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } },
+    // The Vue language server's types pack (scripts/build-starter-snapshot.mjs).
+    '/types/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } },
     // The SDK's content-hashed workers and Wasm. Without this Vercel serves them
     // must-revalidate, and its 304s drop COEP, so WebKit intermittently refuses
     // a re-fetched process worker and nuxt dev never starts.
@@ -28,6 +30,15 @@ export default defineNuxtConfig({
     // The Modules panel's catalog. nuxt.com sends no CORS headers, so the page reads it
     // through this origin.
     '/api/modules': { proxy: 'https://nuxt.com/api/v1/modules' }
+  },
+  hooks: {
+    // The page prefetches every chunk, and the Vue language server's worker is 1.7 MB
+    // gzipped: it would compete with the starter snapshot's download.
+    'build:manifest'(manifest) {
+      for (const [key, chunk] of Object.entries(manifest)) {
+        if (key.includes('vue.worker')) chunk.prefetch = chunk.preload = false
+      }
+    }
   },
   vite: {
     server: { headers: isolation },

@@ -61,8 +61,10 @@ cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 # also keeps the dependency versions it resolved; REBUILD_SNAPSHOT=1 builds a fresh one.
 # A cache hit skips build-starter-snapshot.mjs entirely: every file it writes must be
 # listed in snap_outputs, or a cached deploy ships without it.
-snap_outputs="public/snapshots/nuxt-minimal.vvsnap public/snapshots/nuxt-minimal.json"
-key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs; echo "$sha $snap_outputs") | sha256sum | cut -c1-16)
+snap_outputs="public/snapshots/nuxt-minimal.vvsnap public/snapshots/nuxt-minimal.json public/types/nuxt-minimal.json"
+# The types pack also copies in TypeScript's lib files and Vue's template helper types.
+pack_inputs=$(cat node_modules/typescript/package.json node_modules/@vue/language-core/package.json | grep '"version"')
+key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs; echo "$sha $snap_outputs $pack_inputs") | sha256sum | cut -c1-16)
 snap_cache="node_modules/.cache/starter-snapshot/$key"
 if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then
   echo "Starter snapshot: cached for $key"

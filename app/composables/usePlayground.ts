@@ -1,6 +1,7 @@
 import type { Vivari as VivariInstance } from '@vivari/core'
 import type { Terminal } from '@xterm/xterm'
 import type { FileSystem } from 'codelet/workbench'
+import type { ProjectFs } from '~/lsp/vue'
 
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
@@ -8,7 +9,7 @@ export const PORT = 3000
 const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
 /** The project inside the VM; paths are `/`-rooted inside APP_DIR. */
-export interface Project {
+export interface Project extends ProjectFs {
   /** Runs a command in the project; `onLine` gets each line of its output as it comes. */
   exec(command: string, args: string[], onLine?: (line: string) => void): Promise<{ code: number, output: string }>
   read(path: string): Promise<string>
@@ -119,20 +120,26 @@ const WATCHER = `
 const fs = require('node:fs')
 const root = ${JSON.stringify(APP_DIR)}
 const hidden = new Set(${JSON.stringify(HIDDEN)})
+// Hidden directories whose entries are still reported, for the editor's language
+// server: what nuxt writes to .nuxt, and the packages an install links into
+// node_modules. Their subdirectories are not watched.
+const shallow = new Set(['.nuxt', '.nuxt/types', 'node_modules'].map(dir => root + '/' + dir))
 const watched = new Set()
+const descend = (dir, path, name) => shallow.has(path) || (!shallow.has(dir) && !hidden.has(name))
 function add(dir) {
   if (watched.has(dir)) return
   watched.add(dir)
   try {
     const watcher = fs.watch(dir, (_, name) => {
-      if (!name || hidden.has(name)) return
+      if (!name) return
       const path = dir + '/' + name
+      if (hidden.has(name) && !shallow.has(path)) return
       console.log(path.slice(root.length + 1))
-      try { if (fs.statSync(path).isDirectory()) add(path) } catch {}
+      try { if (descend(dir, path, name) && fs.statSync(path).isDirectory()) add(path) } catch {}
     })
     watcher.on('error', () => { watcher.close(); watched.delete(dir) })
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }))
-      if (entry.isDirectory() && !hidden.has(entry.name)) add(dir + '/' + entry.name)
+      if (entry.isDirectory() && descend(dir, dir + '/' + entry.name, entry.name)) add(dir + '/' + entry.name)
   } catch { watched.delete(dir) }
 }
 add(root)
@@ -159,6 +166,8 @@ export function usePlayground() {
   let vmSync: ReturnType<typeof sync> | null = null
   // Each chunk the shell prints, without ANSI codes, for Project.restarted.
   const outputListeners = new Set<(text: string) => void>()
+  // Who hears about the .nuxt and node_modules entries WATCHER reports.
+  const generatedListeners = new Set<(path: string) => void>()
   // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
   const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
@@ -430,6 +439,10 @@ export function usePlayground() {
         rest = lines.pop()!
         for (const line of lines) {
           const rel = `/${line}`
+          if (rel.split('/').some(segment => HIDDEN.includes(segment))) {
+            for (const listener of generatedListeners) listener(rel)
+            continue
+          }
           clearTimeout(seen.get(rel))
           seen.set(rel, setTimeout(() => {
             seen.delete(rel)
@@ -467,6 +480,8 @@ export function usePlayground() {
   const save = (path: string) => vmSync?.save(path)
   const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
 
+  // Vivari's fs takes no trailing slash, so the project's root is APP_DIR itself.
+  const inApp = (path: string) => path === '/' ? APP_DIR : APP_DIR + path
   // The project on the VM's disk, for the Modules panel: what it changes there comes
   // back to the editor through WATCHER, as the terminal's changes do.
   const project: Project = {
@@ -514,6 +529,20 @@ export function usePlayground() {
         const timer = setTimeout(() => done(null), ms)
         outputListeners.add(listen)
       })
+    },
+    // For the editor's language server: .nuxt and node_modules included.
+    async stat(path) {
+      const s = await vivari!.fs.stat(inApp(path)).catch(() => null)
+      return s && { type: s.isDirectory() ? 2 : 1, mtime: s.mtimeMs, size: s.size }
+    },
+    readFile: path => vivari!.fs.readFile(inApp(path), 'utf-8').catch(() => null),
+    async readDirectory(path) {
+      const entries = await vivari!.fs.readdir(inApp(path), { withFileTypes: true }).catch(() => [])
+      return entries.map(e => [e.name, e.isDirectory() ? 2 : 1] as [string, 1 | 2])
+    },
+    watchGenerated(listener) {
+      generatedListeners.add(listener)
+      return () => generatedListeners.delete(listener)
     }
   }
 

@@ -66,16 +66,17 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` comes from `vendor/vivari-core-1.3.2-pr46-coep-importquery.tgz`, built from
-[maitrungduc1410/vivari#46](https://github.com/maitrungduc1410/vivari/pull/46):
-without that fix Nuxt never renders in Vivari. It also carries the
-[`fix/preview-redirect-coep`](https://github.com/atinux/vivari/tree/fix/preview-redirect-coep)
-fix, without which the preview stays blank in Safari and on iOS, and a loader fix
-that gives `import("file:///…?query")` its own module instance, as Node does.
-Without it, editing `nuxt.config.ts` prints "saved without changing config" and is
-never applied, because @nuxt/kit reloads the config with a `?_N` query. The process,
-kernel and debugger workers in it were renamed (`-brACfj9D`) because `/assets/**`
-is served immutable.
+`@vivari/core` comes from `vendor/vivari-core-1.3.3-importquery.tgz`: the npm
+release 1.3.3 (which has [#46](https://github.com/maitrungduc1410/vivari/pull/46),
+without which Nuxt never renders, and [#47](https://github.com/maitrungduc1410/vivari/pull/47),
+without which the preview stays blank in Safari and on iOS) plus a loader fix that
+is not released yet ([#49](https://github.com/maitrungduc1410/vivari/pull/49)): it gives `import("file:///…?query")` its own module instance,
+as Node does. Without it, editing `nuxt.config.ts` prints "saved without changing
+config" and is never applied, because @nuxt/kit reloads the config with a `?_N`
+query. The fix is applied to the built `process-worker`, and the process, kernel
+and debugger workers that reference it were renamed (`-Yabmm1Gl`) because
+`/assets/**` is served immutable. Once the fix ships upstream, depend on the npm
+release instead.
 
 ```sh
 pnpm install            # postinstall copies sw.js and the SDK's assets into public/
@@ -89,7 +90,7 @@ scripts/bench-cold-start.sh http://localhost:3000 3
 
 The Vercel project is linked to this repository (Git integration), so every push
 deploys. `vercel.json` sets the build command to `pnpm build:vercel`
-(`scripts/vercel-build.sh`): it clones `atinux/vivari` at `fix/unix-socket-file`,
+(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.3`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates the snapshot into `public/snapshots/`, and
 runs `nuxt build`, so the snapshot ships as a same-origin static file. pnpm 12
@@ -108,7 +109,7 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
   "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
   the image needs another provider.
 
-- `@vivari/core` 1.3.2 creates its workers from `new URL("/assets/…", import.meta.url)`,
+- `@vivari/core` 1.3.3 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at
   `/assets/` (the postinstall copies it to `public/assets`).
 - The snapshot generator imports Vivari's repository-internal Node harness

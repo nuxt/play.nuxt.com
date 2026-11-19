@@ -52,7 +52,28 @@ rm -rf public/vendor && mkdir -p public/vendor/sqlite
 cp .vivari/packages/studio/public/vendor/npm-pack.bin .vivari/packages/studio/public/vendor/pnpm-pack.bin public/vendor/
 cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 
-node scripts/build-starter-snapshot.mjs
+# The snapshot is reused while what it is built from stays the same: the starter's
+# files (all of them, as the script reads them), the script, and the .vivari commit
+# above, whose harness, runtime and vendored pnpm are what build it (the browser's
+# @vivari/core in package.json plays no part). Its bytes then stay the same from
+# deploy to deploy, and so does its ETag, so a returning visitor revalidates (304)
+# instead of downloading it again. The starter has no lockfile, so a reused snapshot
+# also keeps the dependency versions it resolved; REBUILD_SNAPSHOT=1 builds a fresh one.
+# A cache hit skips build-starter-snapshot.mjs entirely: every file it writes must be
+# listed in snap_outputs, or a cached deploy ships without it.
+snap_outputs="public/snapshots/nuxt-minimal.vvsnap public/snapshots/nuxt-minimal.json"
+key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs; echo "$sha $snap_outputs") | sha256sum | cut -c1-16)
+snap_cache="node_modules/.cache/starter-snapshot/$key"
+if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then
+  echo "Starter snapshot: cached for $key"
+  for f in $snap_outputs; do mkdir -p "$(dirname "$f")" && cp "$snap_cache/$f" "$f"; done
+else
+  echo "Starter snapshot: building for $key"
+  node scripts/build-starter-snapshot.mjs
+  rm -rf node_modules/.cache/starter-snapshot
+  for f in $snap_outputs; do mkdir -p "$snap_cache/$(dirname "$f")" && cp "$f" "$snap_cache/$f"; done
+  touch "$snap_cache/done"
+fi
 test -s public/snapshots/nuxt-minimal.vvsnap
 
 # public/sw.js and public/assets/ are gitignored copies from the SDK. postinstall

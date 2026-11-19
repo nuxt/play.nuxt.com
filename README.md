@@ -114,7 +114,15 @@ deploys. `vercel.json` sets the build command to `pnpm build:vercel`
 (`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.4`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates the snapshot into `public/snapshots/`, and
-runs `nuxt build`, so the snapshot ships as a same-origin static file. pnpm 12
+runs `nuxt build`, so the snapshot ships as a same-origin static file. The snapshot
+is cached there too, keyed on the starter's files, the snapshot script and the
+`.vivari` commit (the build's harness, not the browser's `@vivari/core`). A cache hit
+skips `build-starter-snapshot.mjs`, so every file it writes must be listed in
+`snap_outputs` in `scripts/vercel-build.sh`. A deploy that changes none of the
+inputs ships the same bytes and ETag, so
+returning visitors revalidate it (304) instead of downloading 33 MB again. The
+starter has no lockfile, so a cached snapshot also keeps its resolved dependency
+versions; set `REBUILD_SNAPSHOT=1` on a deploy to build a fresh one. pnpm 12
 comes from `packageManager` through Corepack (`ENABLE_EXPERIMENTAL_COREPACK=1` on
 the project).
 

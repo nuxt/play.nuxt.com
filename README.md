@@ -35,7 +35,7 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): a [codelet](https://docs.codelet.sh) workbench
   (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
-  `nuxt dev` answers; its navbar shows and edits the path, reloads it from the
+  `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
   server, switches to a 390 px mobile width, and opens it in a new tab, which the
   Service Worker routes back to this tab's VM), terminal (`app/terminal.ts`: xterm on Vivari's interactive
   `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i` and `pnpm add` run
@@ -47,6 +47,18 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   then; created, deleted and renamed files go right away, and the VM's own changes
   (npm, nuxt) come back through a small `fs.watch` process in the VM
   (`vivari.fs.watch` reports only the page's writes).
+- `app/drafts.ts`: the draft, which brings your work back after a refresh. It holds
+  what a share link holds: the files added, changed, or deleted from the starter.
+  It also holds the editor's text of each unsaved file, which comes back unsaved.
+  `usePlayground.ts` writes the draft to IndexedDB 400 ms after each change and
+  applies it after the starter is restored. Each URL has its own draft: one for the
+  starter and one per share link. A share link therefore never shows the starter's
+  draft, and the edits you make on a share link survive a refresh too. **Reset**
+  deletes the draft of the current URL and reloads the page.
+  `node_modules` always comes from the starter snapshot. When the `package.json` of a
+  draft or a share link asks for other packages, `pnpm install --ignore-scripts` runs
+  before `nuxt dev` (about 8 s for one module). The draft is a diff, so a new
+  deployment's starter still reaches the files you didn't change.
 - `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge; without a category, official modules

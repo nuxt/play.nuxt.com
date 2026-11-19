@@ -2,6 +2,7 @@ import type { Vivari as VivariInstance } from '@vivari/core'
 import type { Terminal } from '@xterm/xterm'
 import type { FileSystem } from 'codelet/workbench'
 import type { ProjectFs } from '~/lsp/vue'
+import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
@@ -21,7 +22,7 @@ export interface Project extends ProjectFs {
   restarted(ms?: number): Promise<{ took: number, error?: string } | null>
 }
 
-export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'starting' | 'rendering' | 'ready' | 'error'
+export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'installing' | 'starting' | 'rendering' | 'ready' | 'error'
 
 /** One timestamp per step of a cold start, in ms since navigation start. */
 export interface Timings {
@@ -29,6 +30,8 @@ export interface Timings {
   boot?: number
   snapshot?: number
   restore?: number
+  /** Only on a start that had packages to install: see installPackages. */
+  install?: number
   spawn?: number
   serverReady?: number
   firstRender?: number
@@ -70,6 +73,20 @@ async function decodeFiles(encoded: string): Promise<Record<string, string | nul
   const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   return JSON.parse(await new Response(stream).text())
+}
+
+type Diff = Record<string, string | null>
+const sameDiff = (a: Diff, b: Diff) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(p => a[p] === b[p])
+
+// The packages a package.json asks for, to tell whether node_modules, which always
+// comes from the starter's snapshot, still matches it; null when it does not parse.
+function dependencies(packageJson?: string) {
+  try {
+    const { dependencies, devDependencies, optionalDependencies } = JSON.parse(packageJson ?? '')
+    return JSON.stringify([dependencies, devDependencies, optionalDependencies])
+  } catch {
+    return null
+  }
 }
 
 // What the terminal's and the Modules panel's commands run with.
@@ -153,7 +170,9 @@ export function usePlayground() {
   const download = ref<{ loaded: number, total?: number }>({ loaded: 0 })
   const logs = ref('')
   const previewUrl = ref<string | null>(null)
-  // Whether port 3000 answers: false once nuxt dev stops, until it serves again.
+  // Whether the preview has shown a first page, which the start's steps make way for.
+  const previewLoaded = ref(false)
+  // Whether nuxt dev listens on port 3000: false once it stops, until it is run again.
   const serving = ref(false)
   // The path, query and hash the preview shows, as the app sees them (no /preview/3000).
   const previewPath = ref('/')
@@ -164,6 +183,22 @@ export function usePlayground() {
   const original: Record<string, string> = {}
   let vivari: VivariInstance | null = null
   let vmSync: ReturnType<typeof sync> | null = null
+  // The project is saved in this browser as a draft (../drafts.ts) and comes back on
+  // the next load. Each URL has its own: the starter's, and one per share link, so
+  // opening a link neither shows nor replaces the work done on the starter, and the
+  // edits made on a link survive a refresh too. `base` is the project the URL names,
+  // as a diff from the starter: empty, or the share link's files.
+  let draftKey = 'starter'
+  let base: Diff = {}
+  let starterId = ''
+  // False once a write failed (private browsing) or a reset is under way.
+  let drafting = true
+  let draftWrites: Promise<unknown> = Promise.resolve()
+  let draftTimer: ReturnType<typeof setTimeout> | undefined
+  // Whether the project differs from `base`, which is what Reset undoes.
+  const changed = ref(false)
+  // Set when this load brought a draft back, for the page to say so.
+  const restored = ref<{ savedAt: number, starterUpdated: boolean } | null>(null)
   // Each chunk the shell prints, without ANSI codes, for Project.restarted.
   const outputListeners = new Set<(text: string) => void>()
   // Who hears about the .nuxt and node_modules entries WATCHER reports.
@@ -231,16 +266,35 @@ export function usePlayground() {
       }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
-      // Not awaited: nothing before the first `pnpm add` needs it.
-      void vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
+      // Not awaited: nothing before the first pnpm command needs it.
+      const linked = vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
         if (await linker.exit) console.error('[pnpm store]', await linker.output.text())
       })
 
       const exported = await vivari.export(APP_DIR, { exclude: HIDDEN })
       for (const file of exported.files) original[file.path] = toText(file.path, file.contents)
+      starterId = await digest(JSON.stringify(Object.keys(original).sort().map(p => [p, original[p]])))
       const seed = { ...original }
-      const shared = location.hash.startsWith('#files=') ? await decodeFiles(location.hash.slice(7)) : {}
-      for (const [path, contents] of Object.entries(shared)) {
+      const link = location.hash.startsWith('#files=') ? location.hash.slice(7) : ''
+      if (link) {
+        base = await decodeFiles(link)
+        draftKey = await digest(link)
+      }
+      // A link pasted over this page only changes the hash, which loads nothing.
+      addEventListener('hashchange', () => location.reload())
+      const draft = await loadDraft(draftKey).catch(() => undefined)
+      const applied = { ...draft?.files ?? base }
+      if (draft) {
+        // A draft taken against an earlier deployment's starter keeps the visitor's
+        // files but not their lockfile: it pins that starter's versions, which pnpm
+        // would download again over the ones in node_modules. With the new starter's
+        // lockfile it only resolves what their package.json adds.
+        const starterUpdated = draft.starter !== starterId
+        if (starterUpdated) delete applied['pnpm-lock.yaml']
+        changed.value = true
+        restored.value = { savedAt: draft.savedAt, starterUpdated }
+      }
+      for (const [path, contents] of Object.entries(applied)) {
         if (contents === null) {
           delete seed[path]
           await vivari.fs.rm(`${APP_DIR}/${path}`)
@@ -249,40 +303,82 @@ export function usePlayground() {
           await vivari.fs.writeFile(`${APP_DIR}/${path}`, toBytes(contents))
         }
       }
+      // The editor opens on the text it held, so what was not saved is unsaved again.
+      const editor = { ...seed }
+      for (const [path, text] of Object.entries(draft?.unsaved ?? {})) if (path in seed) editor[path] = text
+      const rooted = (files: Record<string, string>) => Object.entries(files).map(([p, c]) => [`/${p}`, c] as const)
       const { FileSystem } = await codelet
-      fs.value = new FileSystem(Object.fromEntries(Object.entries(seed).map(([p, c]) => [`/${p}`, c])))
-      vmSync = sync(vivari, fs.value)
+      fs.value = new FileSystem(Object.fromEntries(rooted(editor)))
+      vmSync = sync(vivari, fs.value, new Map(rooted(seed)))
+      fs.value.onDidChange(scheduleDraft)
+      // Once now too: a draft brought onto a new starter is kept as one against it.
+      scheduleDraft()
 
       phase.value = 'starting'
       frame = iframe
       vivari.attachPreview(iframe)
       relayToPopouts(vivari)
       trackPreviewPath(iframe)
-      vivari.on('port', (port, kind) => {
-        if (port === PORT && kind === 'close') serving.value = false
-      })
-      vivari.on('server-ready', (port, url) => {
+      // The preview opens as soon as nuxt dev listens, about a second after it is
+      // run and well before it can render: Nuxt CLI answers with its loading screen
+      // until then, which reloads itself into the app. The port is bound, closed and
+      // bound again within a few ms while nuxt dev starts, so only one that stays
+      // bound counts. The same goes for a nuxt dev run again from the terminal,
+      // which comes back on the page the preview was showing.
+      let bound: ReturnType<typeof setTimeout> | undefined
+      vivari.on('port', (port, kind, url) => {
         if (port !== PORT) return
-        const stopped = !serving.value
-        serving.value = true
-        if (timings.serverReady) {
-          // nuxt dev reports ready more than once while it starts; only a server that
-          // stopped and came back (restarted from the terminal) reloads the preview,
-          // on the page it was showing.
-          if (stopped) openPreview()
+        clearTimeout(bound)
+        if (kind === 'close') {
+          serving.value = false
           return
         }
+        bound = setTimeout(() => {
+          serving.value = true
+          if (previewUrl.value) openPreview()
+          else previewUrl.value = url
+        }, 100)
+      })
+      // The server has answered a request: from here the app itself is on its way.
+      vivari.on('server-ready', (port) => {
+        if (port !== PORT || timings.serverReady) return
         mark('serverReady')
         phase.value = 'rendering'
-        previewUrl.value = url
         watchPreview(iframe)
       })
-      await openShell(vivari, await terminal, `nuxt dev --port ${PORT}`)
+      const term = await terminal
+      // node_modules is the starter's: a draft or a share link whose package.json
+      // asks for other packages gets them installed before nuxt dev needs them.
+      const wanted = dependencies(seed['package.json'])
+      if (wanted && wanted !== dependencies(original['package.json'])) {
+        phase.value = 'installing'
+        await linked
+        await installPackages(vivari, term)
+        mark('install')
+        phase.value = 'starting'
+      }
+      await openShell(vivari, term, `nuxt dev --port ${PORT}`)
       mark('spawn')
     } catch (e) {
       phase.value = 'error'
       error.value = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
     }
+  }
+
+  // Runs `pnpm install` on the terminal, as if typed there. It is not typed into the
+  // shell so that its end is known: the start's steps show it, and nuxt dev starts
+  // after it whether or not it worked (the terminal says why it did not).
+  async function installPackages(vm: VivariInstance, term: Terminal) {
+    term.write('\x1B[2m$ pnpm install --ignore-scripts\x1B[0m\r\n')
+    // Without the project's own scripts: its postinstall is `nuxt prepare`, which
+    // nuxt dev does next anyway.
+    const proc = await vm.spawn('pnpm', ['install', '--ignore-scripts'], { cwd: APP_DIR, env: VM_ENV })
+    for await (const chunk of proc.output) {
+      term.write(chunk.replace(/\r?\n/g, '\r\n'))
+      logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
+    }
+    await proc.exit
+    term.write('\r\n')
   }
 
   // Vivari's interactive `sh`, on a TTY sized to the terminal: it edits the line,
@@ -349,6 +445,7 @@ export function usePlayground() {
       } catch { /* a browser error page is cross-origin */ }
     }
     iframe.addEventListener('load', () => {
+      if (previewUrl.value) previewLoaded.value = true
       read()
       const win = iframe.contentWindow as (Window & { navigation?: EventTarget }) | null
       win?.navigation?.addEventListener('currententrychange', read)
@@ -385,10 +482,9 @@ export function usePlayground() {
   // edit reaches the VM when its file is saved (Mod-S); a created, deleted or renamed
   // path goes 300 ms after its last change. The VM's own changes (nuxt, the terminal)
   // come back through WATCHER. `synced` is what the VM holds for each file as far
-  // as the editor knows: a file is unsaved while its text differs from it, and a
-  // watcher event the editor's own write caused is told apart by it.
-  function sync(vm: VivariInstance, files: FileSystem) {
-    const synced = new Map(files.files().map(p => [p, files.read(p)]))
+  // as the editor knows, starting from `synced`: a file is unsaved while its text
+  // differs from it, and a watcher event the editor's own write caused is told apart by it.
+  function sync(vm: VivariInstance, files: FileSystem, synced: Map<string, string>) {
     const pending = new Map<string, ReturnType<typeof setTimeout>>()
 
     async function toVM(path: string) {
@@ -457,27 +553,72 @@ export function usePlayground() {
     }
     return {
       isSaved,
+      /** The text the VM holds for a file; undefined for one it has not been sent yet. */
+      saved: (path: string) => synced.get(path),
       save: (path: string) => toVM(path).catch(e => console.error('[sync] to VM', path, e))
     }
   }
 
-  async function shareUrl() {
-    const changed: Record<string, string | null> = {}
-    const files = fs.value
-    if (files) {
-      for (const p of files.files()) {
-        const text = files.read(p)
-        if (text !== original[p.slice(1)]) changed[p.slice(1)] = text
-      }
-      for (const p of Object.keys(original)) if (!files.exists(`/${p}`)) changed[p] = null
+  // The project as a diff from the starter, the form share links and drafts hold;
+  // `read` picks the text that counts as a file's.
+  function diffFromStarter(files: FileSystem, read: (path: string) => string) {
+    const diff: Diff = {}
+    for (const p of files.files()) {
+      const text = read(p)
+      if (text !== original[p.slice(1)]) diff[p.slice(1)] = text
     }
+    for (const p of Object.keys(original)) if (!files.exists(`/${p}`)) diff[p] = null
+    return diff
+  }
+
+  /** Puts the link to the project as the editor shows it in the address bar; resolves with it. */
+  async function share() {
+    const files = fs.value
+    const diff = files ? diffFromStarter(files, p => files.read(p)) : {}
+    const link = Object.keys(diff).length ? await encodeFiles(diff) : ''
     const url = new URL(location.href)
-    url.hash = Object.keys(changed).length ? `files=${await encodeFiles(changed)}` : ''
+    url.hash = link && `files=${link}`
+    history.replaceState(null, '', url)
+    // The page is on that link from now on: what changes next is its draft, and the
+    // one of the URL it left stays as it is.
+    base = diff
+    draftKey = link ? await digest(link) : 'starter'
+    scheduleDraft()
     return url.toString()
   }
 
+  // Saves the draft 400 ms after the last change: what the VM holds as `files`, since
+  // that is what the preview ran, and the editor's unsaved text next to it.
+  function scheduleDraft() {
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(() => {
+      const files = fs.value
+      if (!files || !vmSync || !drafting) return
+      const saved = (p: string) => vmSync!.saved(p) ?? files.read(p)
+      const diff = diffFromStarter(files, saved)
+      const unsaved: Record<string, string> = {}
+      for (const p of files.files()) if (files.read(p) !== saved(p)) unsaved[p.slice(1)] = files.read(p)
+      changed.value = !sameDiff(diff, base) || Object.keys(unsaved).length > 0
+      const key = draftKey
+      const write = () => changed.value ? saveDraft(key, { files: diff, unsaved, starter: starterId, savedAt: Date.now() }) : deleteDraft(key)
+      draftWrites = draftWrites.then(write).catch((e) => {
+        drafting = false
+        console.warn('[draft] not saved in this browser', e)
+      })
+    }, 400)
+  }
+
+  /** Drops the draft and loads the page again, on the starter or the share link it names. */
+  async function reset() {
+    drafting = false
+    clearTimeout(draftTimer)
+    await draftWrites
+    await deleteDraft(draftKey).catch(() => {})
+    location.reload()
+  }
+
   // What the workbench saves with Mod-S, and whether a file has nothing left to save.
-  const save = (path: string) => vmSync?.save(path)
+  const save = (path: string) => vmSync?.save(path).then(scheduleDraft)
   const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
 
   // Vivari's fs takes no trailing slash, so the project's root is APP_DIR itself.
@@ -546,5 +687,5 @@ export function usePlayground() {
     }
   }
 
-  return { phase, error, timings, download, logs, previewUrl, previewPath, serving, fs, project, start, openPreview, popOutPreview, shareUrl, save, isSaved }
+  return { phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

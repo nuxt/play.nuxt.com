@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { phase, error, timings, download, logs, previewUrl, previewPath, serving, fs, project, start, openPreview, popOutPreview, shareUrl, save, isSaved } = usePlayground()
+const { phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -34,14 +34,37 @@ watch(fs, async (files) => {
 onBeforeUnmount(() => destroyWorkbench?.())
 
 async function share() {
-  const url = await shareUrl()
-  history.replaceState(null, '', url)
+  const url = await shareLink()
   await navigator.clipboard?.writeText(url).catch(() => {})
   toast.add({ title: 'Share Link Copied', description: 'It holds the files you added, changed or deleted', color: 'success' })
 }
 
+// What was changed is kept in this browser and comes back on the next load, so the
+// way back to the starter (or to the share link as it was opened) is Reset.
+const onShareLink = location.hash.startsWith('#files=')
+const resetOpen = ref(false)
+const resetting = ref(false)
+function confirmReset() {
+  resetting.value = true
+  void reset()
+}
+const ago = (at: number) => {
+  const minutes = Math.round((Date.now() - at) / 60000)
+  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  return minutes < 1 ? 'moments ago' : minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day')
+}
+watch(restored, (draft) => {
+  if (!draft) return
+  toast.add({
+    title: 'Your Changes Are Back',
+    description: `Saved in this browser ${ago(draft.savedAt)}${draft.starterUpdated ? ', and moved onto the updated starter' : ''}.`,
+    icon: 'i-lucide-history',
+    actions: [{ label: 'Reset', color: 'neutral', variant: 'outline', onClick: () => { resetOpen.value = true } }]
+  })
+})
+
 const phaseLabel: Record<string, string> = {
-  idle: 'Waiting…', booting: 'Booting VM…', downloading: 'Downloading starter…', restoring: 'Restoring starter…',
+  idle: 'Waiting…', booting: 'Booting VM…', downloading: 'Downloading starter…', restoring: 'Restoring starter…', installing: 'Installing packages…',
   starting: 'Starting nuxt dev…', rendering: 'Rendering…', ready: 'Ready', error: 'Failed'
 }
 const phaseBadge = computed(() => phase.value === 'ready'
@@ -67,7 +90,7 @@ const device = ref<'desktop' | 'mobile'>('desktop')
 const fmt = (ms?: number) => ms === undefined ? '…' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1)
 
-// What the preview shows while it loads: each step of the start, its state and how
+// What the preview shows until nuxt dev answers with its loading screen: each step of the start, its state and how
 // long it took. The runtime boot and the download run at the same time.
 type StepState = 'pending' | 'active' | 'done' | 'failed'
 const steps = computed(() => {
@@ -78,6 +101,10 @@ const steps = computed(() => {
     done ? 'done' : ready ? (phase.value === 'error' ? 'failed' : 'active') : 'pending'
   const { loaded, total } = download.value
   const started = phase.value !== 'idle'
+  // Only a project whose package.json differs from the starter's has this step.
+  const install = t.install || phase.value === 'installing'
+    ? [{ label: 'Install your packages', detail: (!t.install && lastLine.value) || 'pnpm install, for what package.json adds to the starter', state: state(t.install, t.restore), took: span(t.restore, t.install) }]
+    : []
   return [
     { label: 'Start the Node.js runtime', detail: 'Vivari, running in this tab', state: state(t.boot, started), took: span(t.start, t.boot) },
     {
@@ -88,8 +115,9 @@ const steps = computed(() => {
       took: span(t.start, t.snapshot)
     },
     { label: 'Restore the project files', detail: 'Into the runtime’s file system', state: state(t.restore, t.boot && t.snapshot), took: span(Math.max(t.boot ?? 0, t.snapshot ?? 0), t.restore) },
+    ...install,
     // The terminal's latest line shows what nuxt dev is doing during its ~11 s.
-    { label: 'Start nuxt dev', detail: lastLine.value || 'Vite and Nitro, on port 3000', state: state(t.serverReady, t.restore), took: span(t.restore, t.serverReady) }
+    { label: 'Start nuxt dev', detail: (phase.value !== 'installing' && lastLine.value) || 'Vite and Nitro, on port 3000', state: state(t.serverReady, install.length ? t.install : t.restore), took: span(t.install ?? t.restore, t.serverReady) }
   ]
 })
 // On a terminal nuxt dev draws a dashboard and redraws its status line in place
@@ -222,6 +250,12 @@ function onTerminalResizeKey(e: KeyboardEvent) {
             </UTooltip>
             <UTabs v-model="view" :items="views" :content="false" color="neutral" size="xs" class="lg:hidden" />
             <UColorModeButton />
+            <UTooltip :text="changed ? 'Discard your changes' : 'Nothing to reset: no changes yet'">
+              <!-- The span keeps the tooltip on a disabled button, which gets no pointer events. -->
+              <span>
+                <UButton icon="i-lucide-rotate-ccw" label="Reset" color="neutral" variant="ghost" :ui="{ label: 'max-sm:sr-only' }" :disabled="!changed" data-testid="reset" @click="resetOpen = true" />
+              </span>
+            </UTooltip>
             <UButton icon="i-lucide-share-2" label="Share" color="neutral" :ui="{ label: 'max-sm:sr-only' }" :disabled="phase === 'error'" @click="share" />
           </template>
         </UDashboardNavbar>
@@ -243,7 +277,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
             :class="device === 'mobile' && 'sm:inset-y-4 sm:mx-auto sm:w-[390px] sm:max-w-[calc(100%-2rem)] sm:h-[calc(100%-2rem)] sm:rounded-lg sm:ring sm:ring-default'"
           />
           <!-- Stays up on error too, so the failed step shows where the start stopped. -->
-          <div v-if="phase !== 'ready' && phase !== 'rendering'" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
+          <div v-if="!previewLoaded" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
             <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">
               <li v-for="step in steps" :key="step.label" class="flex gap-3" :data-state="step.state">
                 <UIcon :name="stepIcon[step.state]" class="size-5 shrink-0" :class="stepColor[step.state]" />
@@ -252,7 +286,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
                     <p class="text-sm font-medium" :class="step.state === 'pending' ? 'text-muted' : 'text-highlighted'">{{ step.label }}</p>
                     <span v-if="step.state === 'done'" class="text-xs text-muted tabular-nums">{{ fmt(step.took) }}</span>
                   </div>
-                  <p class="text-xs text-muted truncate" :class="step.label === 'Start nuxt dev' && step.state === 'active' && 'font-mono'" :title="step.detail">{{ step.detail }}</p>
+                  <p class="text-xs text-muted truncate" :class="['Install your packages', 'Start nuxt dev'].includes(step.label) && step.state === 'active' && 'font-mono'" :title="step.detail">{{ step.detail }}</p>
                   <UProgress v-if="step.progress !== undefined" :model-value="step.progress" class="mt-2" />
                 </div>
               </li>
@@ -291,5 +325,16 @@ function onTerminalResizeKey(e: KeyboardEvent) {
         </div>
       </UDashboardPanel>
     </UDashboardGroup>
+
+    <UModal
+      v-model:open="resetOpen" title="Reset the Playground?"
+      :description="onShareLink ? 'Your changes to this shared project are deleted from this browser, and the page reloads on the project as it was shared.' : 'Your changes are deleted from this browser, and the page reloads on the Nuxt starter.'"
+      :ui="{ footer: 'justify-end' }"
+    >
+      <template #footer>
+        <UButton label="Cancel" color="neutral" variant="outline" @click="resetOpen = false" />
+        <UButton label="Reset" color="error" :loading="resetting" data-testid="confirm-reset" @click="confirmReset" />
+      </template>
+    </UModal>
   </UApp>
 </template>

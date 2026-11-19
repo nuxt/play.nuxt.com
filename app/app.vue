@@ -145,9 +145,12 @@ const terminalOpen = ref(true)
           title="The Playground Failed to Start" :description="`${error}. Reload the page to try again.`"
         />
 
-        <!-- color-scheme: light gives the app an opaque white canvas, as a browser tab would. -->
+        <!-- The preview is a plain browser tab whatever the playground's color mode: an app
+             with no body styles renders on the iframe's white, and one that sets
+             color-scheme: dark differs from the iframe's light, so the browser paints it an
+             opaque dark canvas. -->
         <div class="relative flex-1 min-h-0">
-          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 [color-scheme:light]" />
+          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]" />
           <!-- Stays up on error too, so the failed step shows where the start stopped. -->
           <div v-if="phase !== 'ready' && phase !== 'rendering'" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
             <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">

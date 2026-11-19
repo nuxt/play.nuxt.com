@@ -64,14 +64,14 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge; without a category, official modules
   come first). Installed is read from `package.json`
-  and `nuxt.config.ts`. Install runs `pnpm add <pkg>` in the VM and then adds it
-  to `modules` with magicast, as `nuxi module add` does; the config edit restarts
-  `nuxt dev` with the module. Uninstall runs `pnpm remove` and removes it again.
-  pnpm, because the starter is pnpm-installed and npm fails on pnpm's `node_modules`.
-  A toast (Nuxt UI's `toast.promise`) follows each one through pnpm (with its live
-  resolved/reused/downloaded counts), the config edit
-  and Nuxt's restart, read off the terminal, then says what pnpm did and how long the
-  restart took, or why it failed.
+  and `nuxt.config.ts`. Install runs `nuxt module add <pkg>` in the VM: Nuxt's CLI
+  installs the module with pnpm (the starter's package manager) together with its
+  required peers, such as Nuxt UI's `tailwindcss`, which its CSS imports, and adds it to
+  `modules`; the config edit restarts `nuxt dev` with the module. Uninstall runs
+  `nuxt module remove <pkg>`, and answers yes when it asks whether to remove the peers
+  nothing else uses, so it undoes Install. A toast (Nuxt UI's `toast.promise`) follows
+  each one through the CLI's steps and Nuxt's restart, read off the terminal, then says
+  what was installed and how long the restart took, or why it failed.
 - `app/lsp/`: the editor's Vue language server, [Volar](https://github.com/vuejs/language-tools)
   (`@vue/language-service`, what vue-tsc and the VS Code extension run) in a worker
   (`vue.worker.ts`, 1.7 MB gzipped, mostly TypeScript), spoken to over LSP by
@@ -107,7 +107,7 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 ## Setup
 
 `@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
-vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path.tgz`: a program's stdout is a TTY when it
+vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz`: a program's stdout is a TTY when it
 writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
 Ctrl+C is one SIGINT. Without it `nuxt dev` prints
 plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
@@ -127,10 +127,12 @@ page in the preview while its pop-out tab showed Nuxt's error. And `/bin`'s prog
 on `PATH` under their bare names, pnpm before its first use too: Nuxt's CLI looks for
 `pnpm` on `PATH` itself before `nuxt add` or `nuxt module add` installs with it, found
 only `/bin/pnpm.js` (or nothing, before pnpm's first download) and stopped at
-"`pnpm` was not found". All of them are
+"`pnpm` was not found". And a terminal `readline` interface emits `keypress` events, as
+Node's does: clack's prompts listen for them, so Nuxt CLI's questions (`nuxt module
+remove @nuxt/ui` asks whether to remove its peers) sat waiting whatever was typed. All of them are
 [#52](https://github.com/maitrungduc1410/vivari/pull/52). The fixes are
 applied to the built `process-worker` and `kernel-worker`, which were renamed with the
-debugger (`-3JnamVvv`) because `/assets/**` is served immutable, and to `sw.js`, which is
+debugger (`-LKguNU8o`) because `/assets/**` is served immutable, and to `sw.js`, which is
 served no-cache; once they ship, depend on the
 npm release again. 1.3.4 is the first release with every other fix the playground
 needs, all found while bringing Nuxt up in it:

@@ -11,8 +11,11 @@ const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 
 /** The project inside the VM; paths are `/`-rooted inside APP_DIR. */
 export interface Project extends ProjectFs {
-  /** Runs a command in the project; `onLine` gets each line of its output as it comes. */
-  exec(command: string, args: string[], onLine?: (line: string) => void): Promise<{ code: number, output: string }>
+  /**
+   * Runs a command in the project; `onLine` gets each line of its output as it comes,
+   * and `reply` to type an answer to a prompt in it.
+   */
+  exec(command: string, args: string[], onLine?: (line: string, reply: (text: string) => void) => void): Promise<{ code: number, output: string }>
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
   /**
@@ -644,6 +647,8 @@ export function usePlayground() {
     async exec(command, args, onLine) {
       if (!vivari) throw new Error('The VM is not running')
       const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: VM_ENV })
+      const input = proc.input.getWriter()
+      const reply = (text: string) => void input.write(text)
       let output = ''
       let rest = ''
       for await (const chunk of proc.output) {
@@ -651,9 +656,9 @@ export function usePlayground() {
         output += text
         const lines = (rest + text).split('\n')
         rest = lines.pop()!
-        for (const line of lines) onLine?.(line)
+        for (const line of lines) onLine?.(line, reply)
       }
-      if (rest) onLine?.(rest)
+      if (rest) onLine?.(rest, reply)
       return { code: await proc.exit, output }
     },
     async read(path) {

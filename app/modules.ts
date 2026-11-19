@@ -1,6 +1,7 @@
-// The Modules view: Nuxt's module catalog in the activity bar, installed the way
-// `nuxi module add` does it. Install runs INSTALLER in the VM, then adds the module
-// to `modules` in nuxt.config.ts, which restarts nuxt dev with it; Uninstall undoes both.
+// The Modules view: Nuxt's module catalog in the activity bar. Install runs
+// `nuxt module add` in the VM, which installs the module and its required peers with
+// pnpm and adds it to `modules` in nuxt.config.ts, which restarts nuxt dev with it;
+// Uninstall runs `nuxt module remove`, which undoes both.
 import type { useToast } from '@nuxt/ui/composables'
 import { defineExtension } from 'codelet/extensions'
 import type { FileSystem } from 'codelet/workbench'
@@ -10,39 +11,23 @@ const CONTAINER = 'modules'
 const VIEW = 'modules.list'
 const CONFIG = '/nuxt.config.ts'
 
-/**
- * The package manager the panel runs, and what it reads off its output; the toast and
- * the cards take every command and line from here. pnpm because the starter is
- * installed with it: npm fails on pnpm's node_modules.
- */
-const INSTALLER = {
-  command: 'pnpm',
-  args: { install: ['add'], uninstall: ['remove'] },
-  /**
-   * What changed and how long it took, from pnpm's closing lines, which without a TTY
-   * are "+ ms 2.1.3" (or "- ms 2.1.3") and "Done in 4.5s using pnpm v11.28.9".
-   */
-  summary: (output: string) => {
-    const changed = [...output.matchAll(/^([+-]) (\S+) (\S+)$/gm)].map(([, sign, pkg, version]) => `${sign === '+' ? 'added' : 'removed'} ${pkg} ${version}`)
-    const took = output.match(/Done in (\S+)/)?.[1]
-    return [changed.join(', '), took && `in ${took}`].filter(Boolean).join(' ') || undefined
-  },
-  /**
-   * What a line of its output says it is doing, for the toast: pnpm without a TTY
-   * prints "Progress: resolved 35, reused 22, downloaded 1, added 0" as it goes and
-   * "Packages: +7 -5" before linking. Undefined for its other lines, such as warnings
-   * and the +/- bar.
-   */
-  progress: (line: string) => {
-    let m = line.match(/^Progress: resolved (\d+), reused (\d+), downloaded (\d+), added (\d+)/)
-    if (m) return `Resolving packages: ${m[1]} resolved, ${m[2]} reused, ${m[3]} downloaded, ${m[4]} added`
-    if ((m = line.match(/^Packages: (.+)$/))) return `Linking packages (${m[1]!.trim()})…`
-  },
-  /** The line of a failure that says why, such as "[ERR_PNPM_FETCH_404] GET …: Not Found - 404". */
-  reason: (output: string) => output.match(/\[(ERR_PNPM_\w+)\] (.+)/)?.[2]
-}
-const commandLine = (action: 'install' | 'uninstall', pkg: string) => [INSTALLER.command, ...INSTALLER.args[action], pkg].join(' ')
+/** The Nuxt CLI's command for each action; the toast and the cards show it. */
+const ARGS = { install: ['module', 'add'], uninstall: ['module', 'remove'] }
+const commandLine = (action: 'install' | 'uninstall', pkg: string) => ['nuxt', ...ARGS[action], pkg].join(' ')
 
+/**
+ * A step the CLI reports, without its symbol: "Installing @pinia/nuxt@1.0.3 as a
+ * dependency", "Dependencies installed [11s]", "Adding @pinia/nuxt to the modules".
+ * Undefined for the rest of its output: warnings, the package manager's own lines
+ * (under a │ bar) and what nuxt prepare's modules print.
+ */
+const cliStep = (line: string) => line.match(/^[●◇◆◒◐◓◑]\s+(.+)$/)?.[1]?.trim()
+
+/** A list the CLI prints, such as Nuxt UI's 18 peers, cut to its first two for the toast. */
+function few(list: string) {
+  const items = list.split(', ')
+  return items.length > 3 ? `${items.slice(0, 2).join(', ')} and ${items.length - 2} more` : list
+}
 /** What the view shows of an entry of https://nuxt.com/api/v1/modules, proxied at /api/modules. */
 interface Module {
   name: string
@@ -55,24 +40,6 @@ interface Module {
   stars: number
 }
 type Catalog = { modules: Module[] } | { error: string } | null
-
-/** The package's name as nuxt.config.ts writes it, in a string or a `[name, options]` pair. */
-const entryName = (entry: unknown) => Array.isArray(entry) ? entry[0] : entry
-
-/** Edits `modules` in nuxt.config.ts; resolves whether that changed the file. */
-async function editModules(project: Project, edit: (modules: unknown[]) => void) {
-  const [{ parseModule, generateCode }, { getDefaultExportOptions }] = await Promise.all([import('magicast/core'), import('magicast/helpers')])
-  const before = await project.read(CONFIG)
-  const mod = parseModule(before)
-  const config = getDefaultExportOptions(mod)
-  config.modules ||= []
-  edit(config.modules)
-  if (!config.modules.length) delete config.modules
-  const after = generateCode(mod).code
-  if (after === before) return false
-  await project.write(CONFIG, after)
-  return true
-}
 
 /**
  * `toast` is the page's: each install or uninstall is one toast, which says what it is
@@ -149,23 +116,21 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         const installing = action === 'install'
         // Started after toast.promise has shown the toast, which step() then rewrites.
         const work = Promise.resolve().then(async () => {
-          // The installer first, nuxt.config.ts last, both ways: only the config edit
-          // restarts Nuxt, so it restarts once, on a finished node_modules.
-          const summary = await install(action, npm, step)
-          step(installing ? `Adding it to modules in nuxt.config.ts…` : `Removing it from modules in nuxt.config.ts…`)
-          const changed = await editModules(project, (list) => {
-            const at = list.findIndex(entry => entryName(entry) === npm)
-            if (installing && at < 0) list.push(npm)
-            if (!installing && at >= 0) list.splice(at, 1)
+          // The CLI edits nuxt.config.ts, which restarts nuxt dev; it says so just
+          // before, so the restart is watched from there.
+          let restart: ReturnType<Project['restarted']> | undefined
+          const summary = await cli(action, npm, (line) => {
+            if (/^(?:Adding|Removing) \S+ (?:to|from) the modules$/.test(line)) restart ??= project.restarted()
+            step(line)
           })
-          if (!changed) return [summary, installing ? 'It was already in nuxt.config.ts.' : 'It was not in nuxt.config.ts.']
+          if (!restart) return [summary, installing ? 'It was already in nuxt.config.ts.' : 'It was not in nuxt.config.ts.']
           step('Restarting Nuxt…')
-          const restart = await project.restarted()
-          if (restart?.error) throw new Error(`Nuxt failed to restart: ${restart.error}`)
+          const restarted = await restart
+          if (restarted?.error) throw new Error(`Nuxt failed to restart: ${restarted.error}`)
           return [
             summary,
             installing ? 'Added to modules in nuxt.config.ts.' : 'Removed from modules in nuxt.config.ts.',
-            restart ? `Nuxt restarted in ${(restart.took / 1000).toFixed(1)} s.` : 'Nuxt is still restarting: see the terminal.'
+            restarted ? `Nuxt restarted in ${(restarted.took / 1000).toFixed(1)} s.` : 'Nuxt is still restarting: see the terminal.'
           ]
         })
         const openConfig = { label: 'nuxt.config.ts', color: 'neutral' as const, variant: 'outline' as const, onClick: () => void vscode.window.showTextDocument(vscode.Uri.file(CONFIG)) }
@@ -198,22 +163,38 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       /** The line of a failure that says why; the card under the module keeps the rest. */
       function reason(e: unknown) {
         const message = e instanceof Error ? e.message : String(e)
-        return (INSTALLER.reason(message) ?? message.split('\n')[0]!).slice(0, 200)
+        // pnpm's own error, which the CLI prints under its own ■ line, says the most.
+        const why = message.match(/\[ERR_PNPM_\w+\] (.+)/)?.[1] ?? message.match(/^■\s+(.+)$/m)?.[1] ?? message.split('\n')[0]!
+        return why.slice(0, 200)
       }
-      /** Runs the installer; resolves with what it did, such as "pnpm: added ms 2.1.3 in 4.5s." */
-      async function install(action: 'install' | 'uninstall', pkg: string, step: (description: string) => void) {
-        const { code, output } = await project.exec(INSTALLER.command, [...INSTALLER.args[action], pkg], (line) => {
-          const now = INSTALLER.progress(line.trim())
-          if (now) step(now)
+      /**
+       * Runs the Nuxt CLI, passing each step it reports to `onStep`; resolves with what
+       * it installed or uninstalled, such as "Installed @pinia/nuxt@1.0.3 and its
+       * required peer pinia@^3."
+       */
+      async function cli(action: 'install' | 'uninstall', pkg: string, onStep: (line: string) => void) {
+        const { code, output } = await project.exec('nuxt', [...ARGS[action], pkg], (line, reply) => {
+          const now = cliStep(line.trim())
+          if (!now) return
+          // `nuxt module remove` asks whether to remove the peers nothing else uses,
+          // which `nuxt module add` installed with it: yes, so Uninstall undoes Install.
+          if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply('y')
+          else onStep(now
+            .replace(/(peer dependenc(?:y|ies)(?: are no longer used by any other dependency:)? )(.+)$/, (_, head: string, list: string) => head + few(list.replace(/ \(peer of [^)]+\)/g, '')))
+            .replace(/^(Uninstalling )(.+)( dependenc(?:y|ies))$/, (_, head: string, list: string, tail: string) => head + few(list) + tail))
         })
         // Its last lines say what went wrong; the rest is its progress.
         if (code !== 0) throw new Error(`${commandLine(action, pkg)} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
-        const summary = INSTALLER.summary(output)
-        return summary ? `${INSTALLER.command}: ${summary}.` : `${commandLine(action, pkg)} finished.`
+        const added = output.match(/Installing (\S+) as a/)?.[1]
+        const peers = output.match(/Also installing required peer dependenc(?:y|ies) (.+)/)?.[1]?.trim()
+        const removed = output.match(/Uninstalling (.+?) dependenc/)?.[1]
+        if (added) return `Installed ${added}${peers ? ` and its required ${peers.includes(',') ? 'peers' : 'peer'} ${few(peers)}` : ''}.`
+        if (removed) return `Uninstalled ${few(removed)}.`
+        return `${commandLine(action, pkg)} finished.`
       }
 
-      // package.json and nuxt.config.ts change under the view: the installer and the panel write
-      // them in the VM, and someone may edit them by hand.
+      // package.json and nuxt.config.ts change under the view: the CLI writes them in
+      // the VM, and someone may edit them by hand.
       const off = files.onDidChange((changes) => {
         if (changes.some(({ path }) => path === '/package.json' || path === CONFIG)) post()
       })

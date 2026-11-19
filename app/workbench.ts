@@ -50,7 +50,7 @@ export interface SaveTarget {
   isSaved: (path: string) => boolean
 }
 
-/** Mounts the workbench over `files`, the editor's copy of `project`; returns its teardown. */
+/** Mounts the workbench over `files`, the editor's copy of `project`; returns what saves every unsaved file, and its teardown. */
 export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project, toast: ReturnType<typeof useToast>) {
   // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab
   // and in the explorer. That is a decoration rather than codelet's own unsaved dot:
@@ -89,17 +89,21 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
     fs: files,
     open: ['/app/app.vue'],
     theme: currentTheme(),
-    onSave: (path) => {
-      vm.save(path)
-      refresh([path])
-    },
+    onSave: path => save([path]),
     extensions: [unsaved, search, modules(files, project, toast), html(), json(), ...lspOn]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-  return () => {
-    observer.disconnect()
-    workbench.destroy()
+  function save(paths: string[]) {
+    for (const path of paths) vm.save(path)
+    refresh(paths)
+  }
+  return {
+    saveAll: () => save(files.files().filter(path => !vm.isSaved(path))),
+    destroy() {
+      observer.disconnect()
+      workbench.destroy()
+    }
   }
 }

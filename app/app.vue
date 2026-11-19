@@ -9,8 +9,8 @@ useSeoMeta({
 
 const iframe = ref<HTMLIFrameElement | null>(null)
 const workbenchEl = ref<HTMLElement | null>(null)
-// Below lg one panel shows at a time; from lg both sit side by side.
-const view = ref('code')
+// Below lg one panel shows at a time, the preview first; from lg both sit side by side.
+const view = ref('preview')
 const terminalEl = ref<HTMLElement | null>(null)
 
 // The shell starts in the terminal once the VM is up; xterm loads while it boots.
@@ -33,13 +33,18 @@ onBeforeUnmount(() => destroyTerminal?.())
 // The workbench mounts once the starter is restored: its tree is the VM's project.
 // Its module starts loading now, alongside the VM's boot.
 const workbenchModule = import('./workbench')
-let destroyWorkbench: (() => void) | undefined
+let workbench: ReturnType<Awaited<typeof workbenchModule>['mountWorkbench']> | undefined
 watch(fs, async (files) => {
-  if (!files || destroyWorkbench) return
+  if (!files || workbench) return
   const { mountWorkbench } = await workbenchModule
-  destroyWorkbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, toast)
+  workbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, toast)
 })
-onBeforeUnmount(() => destroyWorkbench?.())
+onBeforeUnmount(() => workbench?.destroy())
+// Below lg the code and the preview take turns, and a phone has no ⌘S: going to the
+// preview saves what was edited, so it shows the edits.
+watch(view, (shown) => {
+  if (shown === 'preview') workbench?.saveAll()
+})
 
 async function share() {
   const url = await shareLink()

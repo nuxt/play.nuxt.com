@@ -36,8 +36,12 @@ function currentTheme() {
       fg: read('--ui-text'),
       muted: read('--ui-text-muted'),
       accent: read('--ui-primary'),
-      hover: read('--ui-bg-elevated'),
-      selection: read('--ui-bg-accented')
+      // CodeMirror draws the selection under the lines, so the active line has to be
+      // see-through: these tints of --ui-bg are --ui-bg-elevated, and an opaque one hid
+      // the selection on the cursor's line. The selection is --ui-secondary (blue), not a
+      // grey a step off the background, and not the green that marks matches.
+      hover: dark ? '#ffffff0d' : '#0000000a',
+      selection: `${read('--ui-secondary')}${dark ? '59' : '40'}`
     }
     probe.remove()
     themes.set(dark, theme)

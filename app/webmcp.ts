@@ -36,7 +36,7 @@ export function registerTools(playground: PlaygroundTools, signal: AbortSignal) 
     {
       name: 'get_status',
       title: 'Get playground status',
-      description: 'Where the playground is: its start phase (ready once the preview has rendered), the preview\'s path, HTTP status and title (and its text when it is an error page), the last lines of the terminal, where nuxt dev logs build errors, and the project\'s files, without node_modules and .nuxt.',
+      description: 'Where the playground is: the Nuxt version it runs (nuxt.major is 4, the default, or 5 for Nuxt 5 nightly, which the page loads at ?nuxt=5), its start phase (ready once the preview has rendered), the preview\'s path, HTTP status and title (and its text when it is an error page), the last lines of the terminal, where nuxt dev logs build errors, and the project\'s files, without node_modules and .nuxt.',
       inputSchema: { type: 'object', properties: {} },
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute: async () => JSON.stringify({ ...playground.status(), files: playground.files()?.files().map(p => p.slice(1)) ?? [] })
@@ -93,7 +93,7 @@ export function registerTools(playground: PlaygroundTools, signal: AbortSignal) 
     {
       name: 'create_share_link',
       title: 'Create a share link',
-      description: 'A URL that opens this project in the Nuxt playground for anyone: the files added, changed or deleted from the starter, gzipped into the link. This is the reproduction to hand to a person.',
+      description: 'A URL that opens this project in the Nuxt playground for anyone, on the Nuxt version it runs now (?nuxt=5 for Nuxt 5): the files added, changed or deleted from that version\'s starter, gzipped into the link. This is the reproduction to hand to a person.',
       inputSchema: { type: 'object', properties: {} },
       execute: async () => playground.share()
     }

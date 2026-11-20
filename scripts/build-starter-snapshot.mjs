@@ -1,5 +1,5 @@
-// Builds the playground's starter snapshot: Nuxt's minimal starter (../starter)
-// installed with pnpm inside Vivari's VM (so the wasm32 bindings the browser
+// Builds a starter snapshot of the playground: one of Nuxt's minimal starters
+// (../starters/<id>: v4, the default, or v5 on nuxt-nightly) installed with pnpm inside Vivari's VM (so the wasm32 bindings the browser
 // needs get picked), then packed with the same op `vivari.restore()` reads. The
 // playground restores it and runs `nuxt dev` without any install.
 //
@@ -7,7 +7,7 @@
 // method), so `pnpm add` there finds the project installed as it would have done
 // it and only adds the new package; with npm's layout it reinstalled all of Nuxt.
 //
-//   VIVARI_DIR=~/proto/vivari [WARM=1] node scripts/build-starter-snapshot.mjs
+//   VIVARI_DIR=~/proto/vivari [STARTER=v5] [WARM=1] node scripts/build-starter-snapshot.mjs
 //
 // WARM=1 also runs `nuxt dev` once and renders `/`, so `.nuxt` and Vite's
 // dependency cache ship in the snapshot. Needs Vivari's Node harness, which is
@@ -23,9 +23,11 @@ const { bootSpikeKernel, writeProject, waitListen, httpGet, defaultEnv } = await
 );
 
 const HERE = new URL("..", import.meta.url).pathname;
-const STARTER = join(HERE, "starter");
-const warm = process.env.WARM === "1"; // not an argv flag: the harness reads argv[2] as the npm path
-const OUT = join(HERE, `public/snapshots/nuxt-minimal${warm ? "-warm" : ""}.vvsnap`);
+// Env vars, not argv flags: the harness reads argv[2] as the npm path.
+const ID = process.env.STARTER || "v4";
+const STARTER = join(HERE, "starters", ID);
+const warm = process.env.WARM === "1";
+const OUT = join(HERE, `public/snapshots/nuxt-${ID}${warm ? "-warm" : ""}.vvsnap`);
 const DIR = "/home/user/app";
 
 const files = {};
@@ -173,7 +175,7 @@ if (!h.kernel.exists(`${CACHE}/lockfile-verified.jsonl`)) {
   process.exit(1);
 }
 
-// The types pack (public/types/nuxt-minimal.json): the declarations the pruning
+// The types pack (public/types/nuxt-<id>.json): the declarations the pruning
 // below drops, for the editor's language server (app/lsp/vue.worker.ts). The
 // starter's postinstall ran `nuxt prepare`, so .nuxt has the tsconfigs to read them
 // through. TypeScript runs in the VM, so it resolves pnpm's symlinks as the browser
@@ -247,8 +249,8 @@ const vueTypes = join(HERE, "node_modules/@vue/language-core/types");
 for (const name of readdirSync(vueTypes)) packed.files[`/node_modules/@vue/language-core/types/${name}`] = readFileSync(join(vueTypes, name), "utf8");
 const typesPack = JSON.stringify(packed);
 mkdirSync(join(HERE, "public/types"), { recursive: true });
-writeFileSync(join(HERE, "public/types/nuxt-minimal.json"), typesPack);
-console.log(`types pack: ${Object.keys(packed.files).length} files of ${packed.ids.length} packages, ${Object.keys(packed.links).length} links, ${(typesPack.length / 1048576).toFixed(1)} MB in ${((Date.now() - t) / 1000).toFixed(1)}s -> public/types/nuxt-minimal.json`);
+writeFileSync(join(HERE, `public/types/nuxt-${ID}.json`), typesPack);
+console.log(`types pack: ${Object.keys(packed.files).length} files of ${packed.ids.length} packages, ${Object.keys(packed.links).length} links, ${(typesPack.length / 1048576).toFixed(1)} MB in ${((Date.now() - t) / 1000).toFixed(1)}s -> public/types/nuxt-${ID}.json`);
 
 if (warm) {
   const PORT = 3000;

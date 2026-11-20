@@ -15,7 +15,7 @@
     "@iconify-json/lucide": "^1.2.156",
     "@iconify-json/simple-icons": "^1.2.103",
     "@nuxt/ui": "^4.13.0",
-    "@vivari/core": "file:./vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz",
+    "@vivari/core": "file:./vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd-builtin.tgz",
     "@volar/language-server": "2.4.30",
     "@vue/language-core": "3.3.14",
     "@vue/language-service": "3.3.14",

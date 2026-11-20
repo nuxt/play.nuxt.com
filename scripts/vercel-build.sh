@@ -55,31 +55,42 @@ rm -rf public/vendor && mkdir -p public/vendor/sqlite
 cp .vivari/packages/studio/public/vendor/npm-pack.bin .vivari/packages/studio/public/vendor/pnpm-pack.bin public/vendor/
 cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 
-# The snapshot is reused while what it is built from stays the same: the starter's
-# files (all of them, as the script reads them), the script, and the .vivari commit
-# above, whose harness, runtime and vendored pnpm are what build it (the browser's
+# One snapshot per starter in starters/ (v4, the default, and v5 on nuxt-nightly),
+# each reused while what it is built from stays the same: that starter's files (all
+# of them, as the script reads them), the script, and the .vivari commit above,
+# whose harness, runtime and vendored pnpm are what build it (the browser's
 # @vivari/core in package.json plays no part). Its bytes then stay the same from
 # deploy to deploy, and so does its ETag, so a returning visitor revalidates (304)
-# instead of downloading it again. The starter has no lockfile, so a reused snapshot
-# also keeps the dependency versions it resolved; REBUILD_SNAPSHOT=1 builds a fresh one.
+# instead of downloading it again. The starters have no lockfile, so a reused
+# snapshot also keeps the dependency versions it resolved; REBUILD_SNAPSHOT=1 builds
+# fresh ones. v5's key also holds the day: nuxt-nightly publishes several times a day,
+# and the first deploy of each day picks up the latest (pnpm's minimumReleaseAge
+# keeps it to one at least 24 hours old). Each starter has its own cache entry, so a
+# new day rebuilds only v5.
 # A cache hit skips build-starter-snapshot.mjs entirely: every file it writes must be
 # listed in snap_outputs, or a cached deploy ships without it.
-snap_outputs="public/snapshots/nuxt-minimal.vvsnap public/snapshots/nuxt-minimal.json public/types/nuxt-minimal.json"
 # The types pack also copies in TypeScript's lib files and Vue's template helper types.
 pack_inputs=$(cat node_modules/typescript/package.json node_modules/@vue/language-core/package.json | grep '"version"')
-key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs patches/vivari-writefile-fd.patch; echo "$sha $snap_outputs $pack_inputs") | sha256sum | cut -c1-16)
-snap_cache="node_modules/.cache/starter-snapshot/$key"
-if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then
-  echo "Starter snapshot: cached for $key"
-  for f in $snap_outputs; do mkdir -p "$(dirname "$f")" && cp "$snap_cache/$f" "$f"; done
-else
-  echo "Starter snapshot: building for $key"
-  node scripts/build-starter-snapshot.mjs
-  rm -rf node_modules/.cache/starter-snapshot
-  for f in $snap_outputs; do mkdir -p "$snap_cache/$(dirname "$f")" && cp "$f" "$snap_cache/$f"; done
-  touch "$snap_cache/done"
-fi
-test -s public/snapshots/nuxt-minimal.vvsnap
+for starter in v4 v5; do
+  snap_outputs="public/snapshots/nuxt-$starter.vvsnap public/snapshots/nuxt-$starter.json public/types/nuxt-$starter.json"
+  fresh=""
+  [ "$starter" = v5 ] && fresh=$(date -u +%F)
+  key=$( (find "starters/$starter" -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs patches/vivari-writefile-fd.patch; echo "$sha $snap_outputs $pack_inputs $fresh") | sha256sum | cut -c1-16)
+  snap_cache="node_modules/.cache/starter-snapshot/$starter/$key"
+  if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then
+    echo "Starter snapshot $starter: cached for $key"
+    for f in $snap_outputs; do mkdir -p "$(dirname "$f")" && cp "$snap_cache/$f" "$f"; done
+  else
+    echo "Starter snapshot $starter: building for $key"
+    STARTER=$starter node scripts/build-starter-snapshot.mjs
+    rm -rf "node_modules/.cache/starter-snapshot/$starter"
+    for f in $snap_outputs; do mkdir -p "$snap_cache/$(dirname "$f")" && cp "$f" "$snap_cache/$f"; done
+    touch "$snap_cache/done"
+  fi
+  test -s "public/snapshots/nuxt-$starter.vvsnap"
+done
+# Entries of the single starter before starters/ (nuxt-minimal), which nothing reads.
+rm -rf node_modules/.cache/starter-snapshot/[0-9a-f]*
 
 # public/sw.js and public/assets/ are gitignored copies from the SDK. postinstall
 # makes them, but Vercel skips the install when the lockfile and its build cache

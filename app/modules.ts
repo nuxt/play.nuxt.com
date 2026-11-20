@@ -179,6 +179,9 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           // `nuxt module remove` asks whether to remove the peers nothing else uses,
           // which `nuxt module add` installed with it: yes, so Uninstall undoes Install.
           if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply('y')
+          // Nuxt 5 nightly is a prerelease of 5.0.0, which falls below a module's
+          // `^5.0.0`, so the CLI asks whether to install the module anyway: yes, as asked.
+          else if (now === 'Do you want to continue installing incompatible version?') reply('y')
           else onStep(now
             .replace(/(peer dependenc(?:y|ies)(?: are no longer used by any other dependency:)? )(.+)$/, (_, head: string, list: string) => head + few(list.replace(/ \(peer of [^)]+\)/g, '')))
             .replace(/^(Uninstalling )(.+)( dependenc(?:y|ies))$/, (_, head: string, list: string, tail: string) => head + few(list) + tail))

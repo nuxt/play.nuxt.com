@@ -2,6 +2,7 @@ import type { Vivari as VivariInstance } from '@vivari/core'
 import type { Terminal } from '@xterm/xterm'
 import type { FileSystem } from 'codelet/workbench'
 import type { ProjectFs } from '~/lsp/vue'
+import { DEFAULT_STARTER, STARTERS, starterNamed, withStarter, type StarterId } from '#shared/starters'
 import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 
 export const APP_DIR = '/home/user/app'
@@ -84,6 +85,31 @@ type Diff = Record<string, string | null>
 const LOCKFILE = 'pnpm-lock.yaml'
 const withoutLock = ({ [LOCKFILE]: _, ...diff }: Diff) => diff
 const sameDiff = (a: Diff, b: Diff) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(p => a[p] === b[p])
+
+// A project's package.json moved from one starter onto another: each field and
+// dependency still as the first starter has it becomes the second's, and what the
+// visitor added or changed stays. Undefined when that leaves the second starter's own
+// package.json, or the text does not parse.
+type Json = Record<string, any>
+function rebasePackageJson(text: string, from: Json, to: Json) {
+  const rebase = (current: Json, a: Json = {}, b: Json = {}) => {
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(current[key]) !== JSON.stringify(a[key])) continue
+      if (b[key] === undefined) delete current[key]
+      else current[key] = b[key]
+    }
+  }
+  try {
+    const pkg: Json = JSON.parse(text)
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      if (pkg[field]) rebase(pkg[field], from[field], to[field])
+    }
+    rebase(pkg, from, to)
+    return JSON.stringify(pkg) === JSON.stringify(to) ? undefined : `${JSON.stringify(pkg, null, 2)}\n`
+  } catch {
+    return undefined
+  }
+}
 
 // The packages a package.json asks for, to tell whether node_modules, which always
 // comes from the starter's snapshot, still matches it; null when it does not parse.
@@ -170,6 +196,11 @@ add(root)
 `
 
 export function usePlayground() {
+  // The starter this URL names (?nuxt=5), v4 without one: a link from before there
+  // were two opens where it was made.
+  const starter: StarterId = starterNamed(new URLSearchParams(location.search).get('nuxt')) ?? DEFAULT_STARTER
+  // The version node_modules holds, once the starter is restored.
+  const nuxtVersion = ref<string | null>(null)
   const phase = ref<Phase>('idle')
   const error = ref<string | null>(null)
   const timings = reactive<Timings>({})
@@ -194,8 +225,10 @@ export function usePlayground() {
   // the next load. Each URL has its own: the starter's, and one per share link, so
   // opening a link neither shows nor replaces the work done on the starter, and the
   // edits made on a link survive a refresh too. `base` is the project the URL names,
-  // as a diff from the starter: empty, or the share link's files.
-  let draftKey = 'starter'
+  // as a diff from the starter: empty, or the share link's files. Each starter has its
+  // own drafts: Nuxt 4's keep the keys they had before there were two.
+  const draftKeyOf = async (link: string) => (link ? await digest(link) : 'starter') + (starter === DEFAULT_STARTER ? '' : `@${starter}`)
+  let draftKey = ''
   let base: Diff = {}
   let starterId = ''
   // False once a write failed (private browsing) or a reset is under way.
@@ -221,9 +254,9 @@ export function usePlayground() {
       const codelet = import('codelet/workbench')
       const { Vivari } = await import('@vivari/core')
       const params = new URLSearchParams(location.search)
-      // ?snap=full picks public/snapshots/nuxt-minimal-full.vvsnap (not pruned), and so on.
+      // ?snap=full picks public/snapshots/nuxt-v4-full.vvsnap (not pruned), and so on.
       const variant = params.get('snap')
-      const snapName = variant ? `nuxt-minimal-${variant.replace(/[^a-z0-9-]/gi, '')}` : 'nuxt-minimal'
+      const snapName = `nuxt-${starter}${variant ? `-${variant.replace(/[^a-z0-9-]/gi, '')}` : ''}`
 
       phase.value = 'booting'
       // Download the snapshot while the kernel boots: they do not depend on each other.
@@ -251,7 +284,7 @@ export function usePlayground() {
         }
         return bytes
       })
-      // A connection that drops partway through the ~33 MB download fails the read
+      // A connection that drops partway through the download (17 to 33 MB) fails the read
       // ("Error in input stream" in Firefox, "network error" in Chromium) after the
       // response has started, so nothing below fetch() can resume it: download it
       // again, past the HTTP cache, before giving up.
@@ -291,6 +324,7 @@ export function usePlayground() {
       }
       await vivari.restore(bytes, { mountPoint: APP_DIR })
       mark('restore')
+      nuxtVersion.value = JSON.parse(await vivari.fs.readFile(`${APP_DIR}/node_modules/nuxt/package.json`, 'utf-8')).version
       // The VM's fetch is the browser's, and Google Fonts' and Fontshare's APIs send no
       // CORS headers: @nuxt/fonts (in @nuxt/ui) reaches them through unifont's proxy,
       // which it only picks by itself in a browser tab or a WebContainer. Nuxt reads
@@ -306,10 +340,8 @@ export function usePlayground() {
       starterId = await digest(JSON.stringify(Object.keys(original).sort().map(p => [p, original[p]])))
       const seed = { ...original }
       const link = location.hash.startsWith('#files=') ? location.hash.slice(7) : ''
-      if (link) {
-        base = await decodeFiles(link)
-        draftKey = await digest(link)
-      }
+      if (link) base = await decodeFiles(link)
+      draftKey = await draftKeyOf(link)
       // A link pasted over this page only changes the hash, which loads nothing.
       addEventListener('hashchange', () => location.reload())
       const draft = await loadDraft(draftKey).catch(() => undefined)
@@ -340,7 +372,7 @@ export function usePlayground() {
       const { FileSystem } = await codelet
       fs.value = new FileSystem(Object.fromEntries(rooted(editor)))
       vmSync = sync(vivari, fs.value, new Map(rooted(seed)))
-      fs.value.onDidChange(scheduleDraft)
+      fs.value.onDidChange(() => scheduleDraft())
       // Once now too: a draft brought onto a new starter is kept as one against it.
       scheduleDraft()
 
@@ -622,14 +654,14 @@ export function usePlayground() {
     // The page is on that link from now on: what changes next is its draft, and the
     // one of the URL it left stays as it is.
     base = diff
-    draftKey = link ? await digest(link) : 'starter'
+    draftKey = await draftKeyOf(link)
     scheduleDraft()
     return url.toString()
   }
 
   // Saves the draft 400 ms after the last change: what the VM holds as `files`, since
   // that is what the preview ran, and the editor's unsaved text next to it.
-  function scheduleDraft() {
+  function scheduleDraft(delay = 400) {
     clearTimeout(draftTimer)
     draftTimer = setTimeout(() => {
       const files = fs.value
@@ -646,7 +678,35 @@ export function usePlayground() {
         drafting = false
         console.warn('[draft] not saved in this browser', e)
       })
-    }, 400)
+    }, delay)
+  }
+
+  /** Whether the project differs from its starter: what switching starters can bring along. */
+  const differsFromStarter = () => !!fs.value && Object.keys(withoutLock(diffFromStarter(fs.value, p => fs.value!.read(p)))).length > 0
+
+  /**
+   * Loads the page on another starter. With `carry`, on the project as the editor shows
+   * it, moved onto that starter as a share link would be; without, on that starter (or
+   * the draft this browser keeps for it). This project's draft stays where it is.
+   */
+  async function switchStarter(to: StarterId, carry: boolean) {
+    const url = withStarter(new URL(location.href), to)
+    url.hash = ''
+    const files = fs.value
+    if (carry && files) {
+      const diff = withoutLock(diffFromStarter(files, p => files.read(p)))
+      if ('package.json' in diff) {
+        const moved = diff['package.json'] && rebasePackageJson(diff['package.json'], JSON.parse(original['package.json'] ?? '{}'), STARTERS[to].packageJson)
+        if (moved) diff['package.json'] = moved
+        else delete diff['package.json']
+      }
+      if (Object.keys(diff).length) url.hash = `files=${await encodeFiles(diff)}`
+    }
+    // The last edits' draft now, not 400 ms after them, and written before leaving.
+    scheduleDraft(0)
+    await new Promise(resolve => setTimeout(resolve))
+    await draftWrites
+    location.assign(url)
   }
 
   /** Drops the draft and loads the page again, on the starter or the share link it names. */
@@ -659,7 +719,7 @@ export function usePlayground() {
   }
 
   // What the workbench saves with Mod-S, and whether a file has nothing left to save.
-  const save = (path: string) => vmSync?.save(path).then(scheduleDraft)
+  const save = (path: string) => vmSync?.save(path).then(() => scheduleDraft())
   const isSaved = (path: string) => vmSync?.isSaved(path) ?? true
 
   // Vivari's fs takes no trailing slash, so the project's root is APP_DIR itself.
@@ -730,5 +790,5 @@ export function usePlayground() {
     }
   }
 
-  return { phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

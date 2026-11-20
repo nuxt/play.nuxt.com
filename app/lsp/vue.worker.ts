@@ -52,7 +52,8 @@ const generated = new Map<string, string>()
 connection.onNotification('playground/changed', ({ paths }: { paths: string[] }) => {
   for (const path of paths) generated.delete(path)
 })
-const packFetch = fetch(new URL('/types/nuxt-minimal.json', self.location.origin)).then(r => r.json() as Promise<Pack>)
+// The worker is named after the starter (vue.ts).
+const packFetch = fetch(new URL(`/types/nuxt-${self.name}.json`, self.location.origin)).then(r => r.json() as Promise<Pack>)
 // Started by the first read, which comes once the connection listens.
 let ready: Promise<void> | undefined
 const whenReady = () => ready ??= Promise.all([

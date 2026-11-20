@@ -8,7 +8,7 @@ public/snapshots/*.vvsnap
 public/assets
 # The VM's npm, pnpm and SQLite Wasm, see scripts/vercel-build.sh
 public/vendor
-public/snapshots/nuxt-minimal-devtools.*
+public/snapshots/nuxt-*-devtools.*
 .vivari
-public/snapshots/nuxt-minimal-full.*
+public/snapshots/nuxt-*-full.*
 public/types/

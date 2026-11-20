@@ -2,6 +2,7 @@
 // answers the worker's `vm/*` requests from the VM, and tells it when nuxt rewrites
 // .nuxt or an install changes node_modules.
 import { lsp, type Channel } from 'codelet/extensions/lsp'
+import { DEFAULT_STARTER, starterNamed } from '#shared/starters'
 import { ROOT } from './root'
 
 /** The VM's project directory, by `/`-rooted paths. */
@@ -102,7 +103,9 @@ async function readGenerated(project: ProjectFs) {
 }
 
 function channel(project: ProjectFs): Channel {
-  const worker = new Worker(new URL('./vue.worker.ts', import.meta.url), { type: 'module' })
+  // Its name is the starter, whose types pack it reads (usePlayground.ts reads ?nuxt= the same way).
+  const starter = starterNamed(new URLSearchParams(location.search).get('nuxt')) ?? DEFAULT_STARTER
+  const worker = new Worker(new URL('./vue.worker.ts', import.meta.url), { type: 'module', name: starter })
   const handlers = new Set<(message: any) => void>()
   const texts = new Map<string, string>()
   const asked = new Map<number, { uri: string, position: Position }>()

@@ -1,0 +1,13 @@
+{
+  "nuxt": "5.0.0-2611190953-0bd4c54",
+  "files": 2606,
+  "entries": 4725,
+  "bytes": 18270935,
+  "rawBytes": 67706923,
+  "warm": false,
+  "pruned": {
+    "files": 1769,
+    "bytes": 13858433
+  },
+  "builtAt": "2026-11-20T10:59:50.612Z"
+}

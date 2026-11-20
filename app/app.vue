@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const { phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+import { STARTERS, type StarterId } from '#shared/starters'
+
+const { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -62,6 +64,7 @@ onMounted(() => {
       try { doc = iframe.value?.contentDocument } catch { /* a browser error page */ }
       const status = (doc?.defaultView?.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus
       return {
+        nuxt: { major: Number(STARTERS[starter].major), version: nuxtVersion.value },
         phase: phase.value,
         error: error.value,
         serving: serving.value,
@@ -108,6 +111,29 @@ watch(restored, (draft) => {
   })
 })
 
+// The starter's Nuxt version, switched from the menu by the title. Each starter keeps
+// its own drafts, so switching loses nothing: a project that differs from its starter
+// can come along (switchStarter) or stay where it is.
+// Each starter's exact version, from its snapshot's metadata, for the menu.
+const versions = reactive<Partial<Record<StarterId, string>>>({})
+onMounted(() => {
+  for (const id of Object.keys(STARTERS) as StarterId[]) {
+    $fetch<{ nuxt: string }>(`/snapshots/nuxt-${id}.json`).then((meta) => { versions[id] = meta.nuxt }).catch(() => {})
+  }
+})
+const switchingTo = ref<StarterId | null>(null)
+const switching = ref<'carry' | 'starter' | null>(null)
+function pickStarter(id: StarterId) {
+  if (id === starter) return
+  if (differsFromStarter()) switchingTo.value = id
+  else void switchStarter(id, false)
+}
+function confirmSwitch(carry: boolean) {
+  switching.value = carry ? 'carry' : 'starter'
+  void switchStarter(switchingTo.value!, carry)
+}
+const starterItems = computed(() => (Object.keys(STARTERS) as StarterId[]).map(id => ({ label: STARTERS[id].label, value: id, description: versions[id] })))
+
 const phaseLabel: Record<string, string> = {
   idle: 'Waiting…', booting: 'Booting VM…', downloading: 'Downloading starter…', restoring: 'Restoring starter…', installing: 'Installing packages…',
   starting: 'Starting nuxt dev…', rendering: 'Rendering…', ready: 'Ready', error: 'Failed'
@@ -153,7 +179,7 @@ const steps = computed(() => {
   return [
     { label: 'Start the Node.js runtime', detail: 'Vivari, running in this tab', state: state(t.boot, started), took: span(t.start, t.boot) },
     {
-      label: 'Download the Nuxt starter',
+      label: `Download the ${STARTERS[starter].label} starter`,
       detail: total ? `${mb(loaded)} of ${mb(total)} MB` : loaded ? `${mb(loaded)} MB` : 'Nuxt’s minimal starter, node_modules included',
       progress: !t.snapshot && total ? (loaded / total) * 100 : undefined,
       state: state(t.snapshot, started),
@@ -239,7 +265,15 @@ function onTerminalResizeKey(e: KeyboardEvent) {
               </a>
               <h1 class="text-[21px] leading-0 text-highlighted">Playground</h1>
             </div>
-            <UBadge variant="subtle" color="neutral" label="Spike" class="max-sm:hidden" />
+            <!-- Its value stays the page's starter: picking another loads the page again. -->
+            <USelect
+              :model-value="starter" :items="starterItems" size="xs" color="neutral" variant="subtle"
+              :content="{ align: 'start' }" :ui="{ content: 'min-w-56', base: 'max-sm:pe-2', trailing: 'max-sm:hidden' }" aria-label="Nuxt version" data-testid="starter"
+              @update:model-value="pickStarter"
+            >
+              <!-- Below sm the title and the view tabs leave room for the major alone. -->
+              <span class="max-sm:hidden">{{ STARTERS[starter].label }}</span><span class="sm:hidden">v{{ STARTERS[starter].major }}</span>
+            </USelect>
             <UBadge variant="subtle" :color="phaseBadge.color" :icon="phaseBadge.icon" :ui="phaseBadge.ui" class="max-sm:hidden" data-testid="phase">
               {{ phaseLabel[phase] }}<template v-if="phase === 'ready' && timings.hydrated"> in {{ fmt(timings.hydrated) }}</template>
             </UBadge>
@@ -383,12 +417,24 @@ function onTerminalResizeKey(e: KeyboardEvent) {
 
     <UModal
       v-model:open="resetOpen" title="Reset the Playground?"
-      :description="onShareLink ? 'Your changes to this shared project are deleted from this browser, and the page reloads on the project as it was shared.' : 'Your changes are deleted from this browser, and the page reloads on the Nuxt starter.'"
+      :description="onShareLink ? 'Your changes to this shared project are deleted from this browser, and the page reloads on the project as it was shared.' : `Your changes are deleted from this browser, and the page reloads on the ${STARTERS[starter].label} starter.`"
       :ui="{ footer: 'justify-end' }"
     >
       <template #footer>
         <UButton label="Cancel" color="neutral" variant="outline" @click="resetOpen = false" />
         <UButton label="Reset" color="error" :loading="resetting" data-testid="confirm-reset" @click="confirmReset" />
+      </template>
+    </UModal>
+
+    <UModal
+      :open="!!switchingTo" :title="`Switch to ${switchingTo && STARTERS[switchingTo].label}?`"
+      :description="`${onShareLink ? 'This shared project' : 'Your project'} stays saved for ${STARTERS[starter].label} in this browser. Bring it along to ${switchingTo && STARTERS[switchingTo].label}, with the packages you added, or open the ${switchingTo && STARTERS[switchingTo].label} starter.`"
+      :ui="{ footer: 'justify-end' }" @update:open="open => { if (!open && !switching) switchingTo = null }"
+    >
+      <template #footer>
+        <UButton label="Cancel" color="neutral" variant="ghost" :disabled="!!switching" @click="switchingTo = null" />
+        <UButton label="Open the starter" color="neutral" variant="outline" :loading="switching === 'starter'" :disabled="!!switching" data-testid="switch-starter" @click="confirmSwitch(false)" />
+        <UButton :label="onShareLink ? 'Bring this project' : 'Bring my changes'" :loading="switching === 'carry'" :disabled="!!switching" data-testid="switch-carry" @click="confirmSwitch(true)" />
       </template>
     </UModal>
   </UApp>

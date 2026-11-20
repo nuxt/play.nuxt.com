@@ -64,6 +64,8 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   with `{ "files": { "app/pages/index.vue": "…", "README.md": null } }` answers `{ "url" }`.
   A link is `/#files=` and the base64url of the gzipped JSON of those files: paths inside
   the project, each with its text, or null for a starter file to delete. Nothing is stored.
+  Share links, the page's and these, leave out `pnpm-lock.yaml`: once `package.json` changes it
+  is the whole file, and opening the link installs from `package.json`.
 - `app/webmcp.ts`: [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, for an agent
   driving this tab (Chrome's own agent, Playwright, agent-browser, the MCP-B relay):
   `get_status`, `read_file`, `write_files`, `open_preview` and `create_share_link`. They

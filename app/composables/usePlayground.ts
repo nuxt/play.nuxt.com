@@ -79,6 +79,10 @@ async function decodeFiles(encoded: string): Promise<Record<string, string | nul
 }
 
 type Diff = Record<string, string | null>
+// Share links leave out the lockfile: once package.json changes it is the whole file
+// (tens of KB in the link), and opening the link installs from package.json anyway.
+const LOCKFILE = 'pnpm-lock.yaml'
+const withoutLock = ({ [LOCKFILE]: _, ...diff }: Diff) => diff
 const sameDiff = (a: Diff, b: Diff) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(p => a[p] === b[p])
 
 // The packages a package.json asks for, to tell whether node_modules, which always
@@ -592,7 +596,7 @@ export function usePlayground() {
   /** Puts the link to the project as the editor shows it in the address bar; resolves with it. */
   async function share() {
     const files = fs.value
-    const diff = files ? diffFromStarter(files, p => files.read(p)) : {}
+    const diff = withoutLock(files ? diffFromStarter(files, p => files.read(p)) : {})
     const link = Object.keys(diff).length ? await encodeFiles(diff) : ''
     const url = new URL(location.href)
     url.hash = link && `files=${link}`
@@ -616,7 +620,8 @@ export function usePlayground() {
       const diff = diffFromStarter(files, saved)
       const unsaved: Record<string, string> = {}
       for (const p of files.files()) if (files.read(p) !== saved(p)) unsaved[p.slice(1)] = files.read(p)
-      changed.value = !sameDiff(diff, base) || Object.keys(unsaved).length > 0
+      // The install a link's package.json starts rewrites the lockfile: that alone is not a change.
+      changed.value = !sameDiff(withoutLock(diff), withoutLock(base)) || Object.keys(unsaved).length > 0
       const key = draftKey
       const write = () => changed.value ? saveDraft(key, { files: diff, unsaved, starter: starterId, savedAt: Date.now() }) : deleteDraft(key)
       draftWrites = draftWrites.then(write).catch((e) => {

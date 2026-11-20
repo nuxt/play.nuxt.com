@@ -8,7 +8,8 @@ export default defineEventHandler(async (event) => {
   if (!files || typeof files !== 'object' || Array.isArray(files) || !Object.values(files).every(v => v === null || typeof v === 'string')) {
     throw createError({ statusCode: 400, statusMessage: 'Send { files: { [path]: string | null } }' })
   }
-  const diff = Object.fromEntries(Object.entries(files).map(([path, text]) => [path.replace(/^\/+/, ''), text]))
+  // Without the lockfile, as the page's Share makes them: opening the link installs from package.json.
+  const diff = Object.fromEntries(Object.entries(files).map(([path, text]) => [path.replace(/^\/+/, ''), text]).filter(([path]) => path !== 'pnpm-lock.yaml'))
   const stream = new Blob([JSON.stringify(diff)]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
   let bin = ''

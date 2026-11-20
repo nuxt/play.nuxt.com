@@ -228,8 +228,9 @@ export function usePlayground() {
       phase.value = 'booting'
       // Download the snapshot while the kernel boots: they do not depend on each other.
       // ?nocache measures a first visit: the snapshot skips the HTTP cache.
-      const snapshotBytes = fetch(`/snapshots/${snapName}.vvsnap`, { cache: params.has('nocache') ? 'no-store' : 'default' }).then(async (r) => {
-        if (!r.ok || !r.body) throw new Error(`snapshot ${snapName}: HTTP ${r.status}`)
+      const fetchSnapshot = (cache: RequestCache) => fetch(`/snapshots/${snapName}.vvsnap`, { cache }).then(async (r) => {
+        // A 4xx comes back the same every time, so it is not retried (see below).
+        if (!r.ok || !r.body) throw Object.assign(new Error(`snapshot ${snapName}: HTTP ${r.status}`), { final: r.status < 500 })
         // Content-Length is the size on the wire, so it is only a total when not encoded.
         const length = Number(r.headers.get('content-length'))
         const total = length && !r.headers.get('content-encoding') ? length : undefined
@@ -248,9 +249,26 @@ export function usePlayground() {
           bytes.set(chunk, at)
           at += chunk.byteLength
         }
-        mark('snapshot')
         return bytes
       })
+      // A connection that drops partway through the ~33 MB download fails the read
+      // ("Error in input stream" in Firefox, "network error" in Chromium) after the
+      // response has started, so nothing below fetch() can resume it: download it
+      // again, past the HTTP cache, before giving up.
+      const snapshotBytes = (async () => {
+        for (let attempt = 1; ; attempt++) {
+          try {
+            const bytes = await fetchSnapshot(attempt > 1 ? 'reload' : params.has('nocache') ? 'no-store' : 'default')
+            mark('snapshot')
+            return bytes
+          } catch (err) {
+            if (attempt === 3 || (err as { final?: boolean }).final) throw err
+            console.warn(`[playground] snapshot download failed (attempt ${attempt}), retrying:`, err)
+            download.value = { loaded: 0 }
+            await new Promise(resolve => setTimeout(resolve, 1000 * attempt))
+          }
+        }
+      })()
       // VFS whole-file compression makes the restore 12x slower (6.0 s vs 0.5 s for
       // the starter) in exchange for memory; ?compress=1 turns it back on.
       vivari = await Vivari.boot({ compress: params.get('compress') === '1' })

@@ -14,6 +14,9 @@ export VIVARI_DIR="$PWD/.vivari"
 rm -rf .vivari
 git clone --quiet --depth 1 --branch "$VIVARI_REF" "$VIVARI_REPO" .vivari
 sha=$(git -C .vivari rev-parse HEAD)
+# The fix the vendored @vivari/core carries for fs.writeFileSync(fd, string), which pnpm
+# writes pnpm-lock.yaml through: without it the snapshot's lockfile is empty.
+git -C .vivari apply "$PWD/patches/vivari-writefile-fd.patch"
 
 # Vivari ships no built Wasm. Its VFS, codec and crypto crates are built for
 # Node, once per Vivari commit: node_modules/.cache survives in Vercel's build
@@ -64,7 +67,7 @@ cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 snap_outputs="public/snapshots/nuxt-minimal.vvsnap public/snapshots/nuxt-minimal.json public/types/nuxt-minimal.json"
 # The types pack also copies in TypeScript's lib files and Vue's template helper types.
 pack_inputs=$(cat node_modules/typescript/package.json node_modules/@vue/language-core/package.json | grep '"version"')
-key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs; echo "$sha $snap_outputs $pack_inputs") | sha256sum | cut -c1-16)
+key=$( (find starter -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs patches/vivari-writefile-fd.patch; echo "$sha $snap_outputs $pack_inputs") | sha256sum | cut -c1-16)
 snap_cache="node_modules/.cache/starter-snapshot/$key"
 if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then
   echo "Starter snapshot: cached for $key"

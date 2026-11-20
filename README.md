@@ -118,7 +118,7 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 ## Setup
 
 `@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
-vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz`: a program's stdout is a TTY when it
+vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz`: a program's stdout is a TTY when it
 writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
 Ctrl+C is one SIGINT. Without it `nuxt dev` prints
 plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
@@ -141,9 +141,13 @@ only `/bin/pnpm.js` (or nothing, before pnpm's first download) and stopped at
 "`pnpm` was not found". And a terminal `readline` interface emits `keypress` events, as
 Node's does: clack's prompts listen for them, so Nuxt CLI's questions (`nuxt module
 remove @nuxt/ui` asks whether to remove its peers) sat waiting whatever was typed. All of them are
-[#52](https://github.com/maitrungduc1410/vivari/pull/52). The fixes are
+[#52](https://github.com/maitrungduc1410/vivari/pull/52). Not yet upstream: `fs.writeFileSync(fd, string)`,
+which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
+named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
+`FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
+checkout the snapshot is built with. The fixes are
 applied to the built `process-worker` and `kernel-worker`, which were renamed with the
-debugger (`-LKguNU8o`) because `/assets/**` is served immutable, and to `sw.js`, which is
+debugger (`-nidYaAGO`) because `/assets/**` is served immutable, and to `sw.js`, which is
 served no-cache; once they ship, depend on the
 npm release again. 1.3.4 is the first release with every other fix the playground
 needs, all found while bringing Nuxt up in it:

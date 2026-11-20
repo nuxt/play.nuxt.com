@@ -122,8 +122,8 @@ importers:
         specifier: ^4.13.0
         version: 4.13.0(22fa0c63ec9dd0cabf2015094a3351ac)
       '@vivari/core':
-        specifier: file:./vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz
-        version: file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz
+        specifier: file:./vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz
+        version: file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz
       '@volar/language-server':
         specifier: 2.4.30
         version: 2.4.30(typescript@6.0.3)
@@ -1611,8 +1611,8 @@ packages:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
       vue: ^3.2.25 || ^3.6.0-rc.15
 
-  '@vivari/core@file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz':
-    resolution: {integrity: sha512-EUiVybEwEZAYVNsKTeFXL9CefCMgujl07o+s3TywBQV1lsgY7EeqYp95lI/ikYSz1efbII8MLVglBs0I39rmmA==, tarball: file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz}
+  '@vivari/core@file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz':
+    resolution: {integrity: sha512-Parq/snghn0bfnx+eCcyqs1viNcaU60uJPJsHGRfiLQoATAthFpf18sqm0WAPMTpEDadoBdeotvS7LdlAoqMyw==, tarball: file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz}
     version: 1.3.4
 
   '@volar/language-core@2.4.30':
@@ -5964,7 +5964,7 @@ snapshots:
       vite: 8.3.8(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)
       vue: 3.5.45(typescript@6.0.3)
 
-  '@vivari/core@file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys.tgz': {}
+  '@vivari/core@file:vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd.tgz': {}
 
   '@volar/language-core@2.4.30':
     dependencies:

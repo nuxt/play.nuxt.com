@@ -64,9 +64,9 @@ const offsetAt = (text: string, { line, character }: Position) => {
 // What codelet 0.2.0's client gets wrong, fixed on the way through. `texts` is each
 // open document as the client last sent it, `asked` each pending completion's place.
 function fixUp(message: any, texts: Map<string, string>, asked: Map<number, { uri: string, position: Position }>) {
-  // The client sends a typed trigger character even when completion is invoked by
-  // hand, and TypeScript answers a space with nothing, so Ctrl+Space after one listed
-  // no properties. The server's space trigger (attributes after a tag name) goes.
+  // TypeScript answers a space trigger with nothing, so the server's space trigger
+  // (attributes after a tag name) goes. Ctrl+Space after a space used to send it too;
+  // patches/codelet@0.2.0.patch now sends Ctrl+Space as invoked.
   const triggers = message?.id === 0 && message.result?.capabilities?.completionProvider
   if (triggers) triggers.triggerCharacters = triggers.triggerCharacters?.filter((c: string) => c !== ' ')
   // An item's edit replaces the range it had when asked for; the client applies that

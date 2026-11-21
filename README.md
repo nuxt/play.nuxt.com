@@ -103,9 +103,16 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   packages `pnpm add` installs later from the VM's `node_modules`. The VM's watcher
   reports what changes in `.nuxt` and `node_modules`. It sees the project at
   `/project` (`root.ts`): TypeScript never lists the filesystem's root when it
-  expands tsconfig includes. Touch screens go without it (about 0.6 GB more memory in
+  expands tsconfig includes. Completions in a template expression also come from the
+  second place Vue generates it, inside setup, as `@vue/typescript-plugin` adds them in
+  VS Code: without that, `@click="he"` offered the component instance's members but not
+  the `hello` the script declares. In empty quotes they come from where the generated
+  `__VLS_ctx.` starts, and what setup declares ranks first. Touch screens go without it (about 0.6 GB more memory in
   Safari). `patches/codelet@0.2.0.patch` keeps codelet's word suggestions (every word
-  in the file) out of a list the server answered, as VS Code does.
+  in the file) out of a list the server answered, as VS Code does. It also ranks an empty query by
+  the server's `sortText` instead of by label length, and sends Ctrl+Space as
+  an invoked completion, as VS Code does, not as the trigger character before the cursor:
+  after `@click="` that was a `"` trigger, which Volar answers with nothing.
 
 Query parameters: `?nuxt=5` runs the Nuxt 5 nightly starter, `?snap=full` (or any
 `nuxt-<starter>-<name>.vvsnap`) picks another snapshot of it, `?compress=1` turns Vivari's whole-file VFS compression back on (off by

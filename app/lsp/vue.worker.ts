@@ -9,7 +9,7 @@
 import './shims'
 import ts from 'typescript'
 import { createConnection, createServer, createTypeScriptProject, FileType, type FileStat } from '@volar/language-server/browser'
-import { createParsedCommandLine, createParsedCommandLineByJson, createVueLanguagePlugin, VueVirtualCode } from '@vue/language-core'
+import { createParsedCommandLine, createParsedCommandLineByJson, createVueLanguagePlugin, names, VueVirtualCode } from '@vue/language-core'
 import { createVueLanguageServicePlugins, type LanguageService } from '@vue/language-service'
 import { create as createTypeScriptSemanticPlugin } from 'volar-service-typescript/lib/plugins/semantic'
 import { create as createTypeScriptDirectiveCommentPlugin } from 'volar-service-typescript/lib/plugins/directiveComment'
@@ -272,8 +272,54 @@ const vuePlugins = createVueLanguageServicePlugins(ts, {
   resolveAutoImportCompletionEntry: () => undefined
 }).filter(plugin => !['vue-extract-file', 'vue-document-drop', 'vue-document-highlights', 'typescript-semantic-tokens', 'vue-template (jade)', 'pug-beautify'].includes(plugin.name!))
 
+// In VS Code, @vue/typescript-plugin also asks TypeScript for completions at the second
+// place a template expression is generated, inside setup, where its bindings and
+// auto-imports are in scope (its preprocessLanguageService). Without it `@click="h"`
+// lists only the component instance's members, not the `hello` setup declares. That
+// code expects tsserver's positions, which come after the source file's text, so this
+// is the same merge on this project's positions. An empty expression (`@click=""`) has
+// no second place: it is generated as `__VLS_ctx.` alone, and the names in scope are
+// asked for where that starts, which is inside setup too.
+const typescriptPlugin = createTypeScriptSemanticPlugin(ts)
+const createTypeScript = typescriptPlugin.create
+typescriptPlugin.create = (context) => {
+  const created = createTypeScript(context)
+  const service = created.provide!['typescript/languageService']() as ts.LanguageService
+  const getCompletions = service.getCompletionsAtPosition.bind(service)
+  service.getCompletionsAtPosition = (fileName, position, ...rest) => {
+    const result = getCompletions(fileName, position, ...rest)
+    const sourceScript = context.language.scripts.get(URI.file(fileName))
+    const root = sourceScript?.generated?.root
+    const serviceScript = root instanceof VueVirtualCode && sourceScript!.generated!.languagePlugin.typescript?.getServiceScript(root)
+    if (!result || !serviceScript) return result
+    const map = context.language.maps.get(serviceScript.code, sourceScript!)
+    const offsets: number[] = []
+    for (const [sourceOffset] of map.toSourceLocation(position)) {
+      for (const [offset, mapping] of map.toGeneratedLocation(sourceOffset)) {
+        if ((mapping.data as { __importCompletion?: boolean }).__importCompletion) offsets.push(offset)
+      }
+    }
+    const access = `${names.ctx}.`
+    if (!offsets.length && serviceScript.code.snapshot.getText(position - access.length, position) === access) offsets.push(position - access.length)
+    const seen = new Set(result.entries.map(entry => entry.name))
+    for (const offset of offsets) {
+      for (const entry of getCompletions(fileName, offset, ...rest)?.entries ?? []) {
+        if (entry.kind !== 'warning' && !entry.name.startsWith('__VLS_') && !seen.has(entry.name)) {
+          seen.add(entry.name)
+          // What setup declares ranks above the instance's members and Nuxt's auto-imports
+          // (TypeScript's LocalDeclarationPriority): with nothing typed yet, `hello` comes
+          // first instead of after a hundred auto-imports.
+          result.entries.push(entry.sortText <= '11' ? { ...entry, sortText: '10' } : entry)
+        }
+      }
+    }
+    return result
+  }
+  return created
+}
+
 connection.onInitialize(params => server.initialize(params, project, [
-  createTypeScriptSemanticPlugin(ts),
+  typescriptPlugin,
   createTypeScriptDirectiveCommentPlugin(),
   ...vuePlugins
 ]))

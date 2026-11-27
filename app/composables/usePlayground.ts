@@ -14,9 +14,9 @@ export const HIDDEN = ['node_modules', '.nuxt', '.output', '.data', '.git']
 export interface Project extends ProjectFs {
   /**
    * Runs a command in the project; `onLine` gets each line of its output as it comes,
-   * and `reply` to type an answer to a prompt in it.
+   * `reply` to type an answer to a prompt in it, and `stop` to end it (SIGTERM).
    */
-  exec(command: string, args: string[], onLine?: (line: string, reply: (text: string) => void) => void): Promise<{ code: number, output: string }>
+  exec(command: string, args: string[], onLine?: (line: string, reply: (text: string) => void, stop: () => void) => void): Promise<{ code: number, output: string }>
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
   /**
@@ -732,6 +732,7 @@ export function usePlayground() {
       const proc = await vivari.spawn(command, args, { cwd: APP_DIR, env: VM_ENV })
       const input = proc.input.getWriter()
       const reply = (text: string) => void input.write(text)
+      const stop = () => proc.kill()
       let output = ''
       let rest = ''
       for await (const chunk of proc.output) {
@@ -739,9 +740,9 @@ export function usePlayground() {
         output += text
         const lines = (rest + text).split('\n')
         rest = lines.pop()!
-        for (const line of lines) onLine?.(line, reply)
+        for (const line of lines) onLine?.(line, reply, stop)
       }
-      if (rest) onLine?.(rest, reply)
+      if (rest) onLine?.(rest, reply, stop)
       return { code: await proc.exit, output }
     },
     async read(path) {

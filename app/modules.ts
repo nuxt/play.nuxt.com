@@ -173,7 +173,15 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
        * required peer pinia@^3."
        */
       async function cli(action: 'install' | 'uninstall', pkg: string, onStep: (line: string) => void) {
-        const { code, output } = await project.exec('nuxt', [...ARGS[action], pkg], (line, reply) => {
+        let done = false
+        const { code, output } = await project.exec('nuxt', [...ARGS[action], pkg], (line, reply, stop) => {
+          // @nuxt/cli 4.1.0 does not exit after answering a prompt (Node in a terminal
+          // neither): it says its work is done 5 s later, so it is stopped there.
+          if (line.includes('is complete but the process is still running')) {
+            done = true
+            stop()
+            return
+          }
           const now = cliStep(line.trim())
           if (!now) return
           // `nuxt module remove` asks whether to remove the peers nothing else uses,
@@ -187,7 +195,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
             .replace(/^(Uninstalling )(.+)( dependenc(?:y|ies))$/, (_, head: string, list: string, tail: string) => head + few(list) + tail))
         })
         // Its last lines say what went wrong; the rest is its progress.
-        if (code !== 0) throw new Error(`${commandLine(action, pkg)} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
+        if (code !== 0 && !done) throw new Error(`${commandLine(action, pkg)} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
         const added = output.match(/Installing (\S+) as a/)?.[1]
         const peers = output.match(/Also installing required peer dependenc(?:y|ies) (.+)/)?.[1]?.trim()
         const removed = output.match(/Uninstalling (.+?) dependenc/)?.[1]

@@ -135,43 +135,49 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.4 plus fixes that are not released yet,
-vendored as `vendor/vivari-core-1.3.4-tty-ipc-stream-resources-frame-path-keys-fd-builtin.tgz`: a program's stdout is a TTY when it
-writes to the terminal, with Node's `emitKeypressEvents` and cursor helpers, and one
-Ctrl+C is one SIGINT. Without it `nuxt dev` prints
-plain logs instead of its dashboard (status panel, logs view, single-key shortcuts),
-and a second SIGINT made it exit with "Something went wrong". It also carries the
-fork-IPC fix: fork messages travel as JSON, as Node's default
-serialization does, so `nuxt dev`'s `r` (hard restart) no longer hangs at "Restarting
-Nuxt in a new process...". A process's
-`ReadableStream` is async iterable in Safari, which lacks `values()` and
-`Symbol.asyncIterator`: pnpm reads every tarball with `for await` over the response
-body, so on iOS each download failed with "undefined is not a function". And
-`process.getActiveResourcesInfo()` exists: Nuxt's CLI calls it when shutting down
-takes over 15 s, to say what is still open before it exits anyway, and the
-TypeError left `q` stuck at "Cleaning up..." instead. The preview Service Worker drops
-`X-Frame-Options`, and CSP's `frame-ancestors`, from preview responses: Nitro's error handler, which Nuxt's uses,
-sends `DENY` on every error page, so an app that threw showed the browser's broken-frame
-page in the preview while its pop-out tab showed Nuxt's error. And `/bin`'s programs are
-on `PATH` under their bare names, pnpm before its first use too: Nuxt's CLI looks for
-`pnpm` on `PATH` itself before `nuxt add` or `nuxt module add` installs with it, found
-only `/bin/pnpm.js` (or nothing, before pnpm's first download) and stopped at
-"`pnpm` was not found". And a terminal `readline` interface emits `keypress` events, as
-Node's does: clack's prompts listen for them, so Nuxt CLI's questions (`nuxt module
-remove @nuxt/ui` asks whether to remove its peers) sat waiting whatever was typed. All of them are
-[#52](https://github.com/maitrungduc1410/vivari/pull/52). Not yet upstream: `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.5 plus three fixes that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.5-fd-builtin-connections.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
-checkout the snapshot is built with. And `process.getBuiltinModule(id)` (Node 22.3)
-exists: Nitro 3, which Nuxt 5 runs on, reaches `node:fs` and `node:url` through it, and
-without it every page of the v5 starter answered 500 ("globalThis.process.getBuiltinModule
-is not a function"). The fixes are
-applied to the built `process-worker` and `kernel-worker`, which were renamed with the
-debugger (`-nRecT7Fd`) because `/assets/**` is served immutable, and to `sw.js`, which is
-served no-cache; once they ship, depend on the
-npm release again. 1.3.4 is the first release with every other fix the playground
-needs, all found while bringing Nuxt up in it:
+checkout the snapshot is built with (`patches/vivari-writefile-fd.patch`). And
+`process.getBuiltinModule(id)` (Node 22.3) exists: Nitro 3, which Nuxt 5 runs on, reaches
+`node:fs` and `node:url` through it, and without it every page of the v5 starter answered
+500 ("globalThis.process.getBuiltinModule is not a function"). And an `http.Server`
+knows its connections, so `closeAllConnections()` and `closeIdleConnections()` close
+them: Vivari's `ConnectionsList` was always empty, so `server.close()` waited for every
+keep-alive or streaming response to end. `nuxt dev` closes its listener before a hard
+restart, and with `@nuxt/cli` 4.1 (4.0.3 did not show it) its `r` hung at "Restarting
+Nuxt in a new process..." while the preview was open, and `q` took 15 s ("3 open
+connections"). All
+three are applied to the built `process-worker`, which was renamed with the
+`kernel-worker` and the debugger that load it (`-SBxIOq09`) because `/assets/**` is
+served immutable; once they ship, depend on the npm release again.
+
+1.3.5 is the first release with
+[#52](https://github.com/maitrungduc1410/vivari/pull/52), which this playground used to
+vendor: a program's stdout is a TTY when it writes to the terminal, with Node's
+`emitKeypressEvents` and cursor helpers, and one Ctrl+C is one SIGINT. Without it `nuxt
+dev` prints plain logs instead of its dashboard (status panel, logs view, single-key
+shortcuts), and a second SIGINT made it exit with "Something went wrong". Fork messages
+travel as JSON, as Node's default serialization does, so `nuxt dev`'s `r` (hard restart)
+no longer hangs at "Restarting Nuxt in a new process...". A process's `ReadableStream` is
+async iterable in Safari, which lacks `values()` and `Symbol.asyncIterator`: pnpm reads
+every tarball with `for await` over the response body, so on iOS each download failed
+with "undefined is not a function". `process.getActiveResourcesInfo()` exists: Nuxt's CLI
+calls it when shutting down takes over 15 s, to say what is still open before it exits
+anyway, and the TypeError left `q` stuck at "Cleaning up..." instead. The preview Service
+Worker drops `X-Frame-Options`, and CSP's `frame-ancestors`, from preview responses:
+Nitro's error handler, which Nuxt's uses, sends `DENY` on every error page, so an app
+that threw showed the browser's broken-frame page in the preview while its pop-out tab
+showed Nuxt's error. `/bin`'s programs are on `PATH` under their bare names, pnpm before
+its first use too: Nuxt's CLI looks for `pnpm` on `PATH` itself before `nuxt add` or
+`nuxt module add` installs with it, found only `/bin/pnpm.js` (or nothing, before pnpm's
+first download) and stopped at "`pnpm` was not found". And a terminal `readline`
+interface emits `keypress` events, as Node's does: clack's prompts listen for them, so
+Nuxt CLI's questions (`nuxt module remove @nuxt/ui` asks whether to remove its peers) sat
+waiting whatever was typed. 1.3.4 was the first release with every other fix the
+playground needs, all found while bringing Nuxt up in it:
 [#46](https://github.com/maitrungduc1410/vivari/pull/46) (without it Nuxt never renders),
 [#47](https://github.com/maitrungduc1410/vivari/pull/47) (the preview stays blank in
 Safari and on iOS), [#49](https://github.com/maitrungduc1410/vivari/pull/49)
@@ -195,7 +201,7 @@ scripts/bench-cold-start.sh http://localhost:3000 3
 
 The Vercel project is linked to this repository (Git integration), so every push
 deploys. `vercel.json` sets the build command to `pnpm build:vercel`
-(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.4`,
+(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.5`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates both starters' snapshots into `public/snapshots/`, and
 runs `nuxt build`, so the snapshots ship as same-origin static files; a visitor downloads
@@ -225,7 +231,7 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
   "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
   the image needs another provider.
 
-- `@vivari/core` 1.3.4 creates its workers from `new URL("/assets/…", import.meta.url)`,
+- `@vivari/core` 1.3.5 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at
   `/assets/` (the postinstall copies it to `public/assets`).
 - The snapshot generator imports Vivari's repository-internal Node harness

@@ -8,7 +8,7 @@
 set -euo pipefail
 
 VIVARI_REPO=${VIVARI_REPO:-https://github.com/maitrungduc1410/vivari}
-VIVARI_REF=${VIVARI_REF:-v1.3.4}
+VIVARI_REF=${VIVARI_REF:-v1.3.5}
 export VIVARI_DIR="$PWD/.vivari"
 
 rm -rf .vivari

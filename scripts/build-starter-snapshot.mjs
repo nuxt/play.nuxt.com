@@ -105,10 +105,11 @@ const shrunk = await h.kernel.start("node", ["-e", `
   const pnpm = "node_modules/.pnpm";
   for (const id of fs.readdirSync(pnpm).filter((id) => id.startsWith("@rolldown+binding-wasm32-wasi@"))) {
     const file = pnpm + "/" + id + "/node_modules/@rolldown/binding-wasm32-wasi/rolldown-binding.wasi.cjs";
-    const from = "new WebAssembly.Memory({\\n  initial: 16384,\\n  maximum: 65536,\\n";
+    // Whatever the indentation: 1.2 indents with spaces, 1.3 with tabs.
+    const from = /new WebAssembly\\.Memory\\(\\{(\\s*)initial: 16384,(\\s*)maximum: 65536,/;
     const source = fs.readFileSync(file, "utf8");
-    if (!source.includes(from)) throw new Error(file + " no longer asks for 16384 pages growing to 65536");
-    fs.writeFileSync(file, source.replace(from, "new WebAssembly.Memory({\\n  initial: 4000,\\n  maximum: 16384,\\n"));
+    if (!from.test(source)) throw new Error(file + " no longer asks for 16384 pages growing to 65536");
+    fs.writeFileSync(file, source.replace(from, "new WebAssembly.Memory({$1initial: 4000,$2maximum: 16384,"));
     console.log(id + ": shared memory 4000 pages, up to 16384");
   }
 `], { cwd: DIR, env: pnpmEnv, capture: true });

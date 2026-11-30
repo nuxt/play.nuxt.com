@@ -1,5 +1,14 @@
 // The playground's Service Worker: the SDK's (/sw.js, copied from @vivari/core),
-// with one change for a preview popped out into its own tab. When nuxt dev stops,
+// with two changes.
+//
+// A page in a preview that navigates a frame to a root path, such as Nuxt DevTools'
+// panel at /__devtools/, reached the playground's own server: the SDK routes a
+// root-path request into the VM by the preview that made it, but lets every
+// navigation outside /preview/<port>/ go to the network. The panel then showed the
+// playground inside itself. Such a navigation is now redirected to the same path
+// under the preview it came from, which the referrer names.
+//
+// And a preview popped out into its own tab. When nuxt dev stops,
 // Vite's client reloads that tab, and the kernel answers with a plain-text "No
 // server listening on port 3000" (502). That page has no script, so the tab stayed
 // on it once nuxt dev was back. A tab's navigation that gets it now gets a page that
@@ -9,6 +18,15 @@ const addListener = self.addEventListener.bind(self)
 self.addEventListener = (type, listener, options) => addListener(type, type !== 'fetch'
   ? listener
   : (event) => {
+      const into = event.request.mode === 'navigate' && intoPreview(event.request)
+      if (into) {
+        // Not Response.redirect(): WebKit refuses a redirect into a frame of a COEP
+        // page unless the 302 carries COEP itself, as the SDK's own redirect does.
+        return event.respondWith(new Response(null, {
+          status: 302,
+          headers: { 'Location': into, 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' }
+        }))
+      }
       if (event.request.mode === 'navigate' && event.request.destination === 'document') {
         const respondWith = event.respondWith.bind(event)
         Object.defineProperty(event, 'respondWith', { value: response => respondWith(Promise.resolve(response).then(stopped)) })
@@ -16,6 +34,16 @@ self.addEventListener = (type, listener, options) => addListener(type, type !== 
       return listener(event)
     }, options)
 importScripts('/sw.js')
+
+// Where a navigation from a preview page to a path outside any preview belongs.
+function intoPreview(request) {
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin || url.pathname.includes('/preview/')) return null
+  let from
+  try { from = new URL(request.referrer) } catch { return null }
+  const port = from.origin === self.location.origin && from.pathname.match(/^\/preview\/(\d+)\//)?.[1]
+  return port ? `/preview/${port}${url.pathname}${url.search}` : null
+}
 
 async function stopped(response) {
   if (response.status !== 502 || !(await response.clone().text()).startsWith('No server listening')) return response

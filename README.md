@@ -135,24 +135,27 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.5 plus three fixes that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.5-fd-builtin-connections.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus two fixes that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
 checkout the snapshot is built with (`patches/vivari-writefile-fd.patch`). And
 `process.getBuiltinModule(id)` (Node 22.3) exists: Nitro 3, which Nuxt 5 runs on, reaches
 `node:fs` and `node:url` through it, and without it every page of the v5 starter answered
-500 ("globalThis.process.getBuiltinModule is not a function"). And an `http.Server`
-knows its connections, so `closeAllConnections()` and `closeIdleConnections()` close
-them: Vivari's `ConnectionsList` was always empty, so `server.close()` waited for every
-keep-alive or streaming response to end. `nuxt dev` closes its listener before a hard
-restart, and with `@nuxt/cli` 4.1 (4.0.3 did not show it) its `r` hung at "Restarting
-Nuxt in a new process..." while the preview was open, and `q` took 15 s ("3 open
-connections"). All
-three are applied to the built `process-worker`, which was renamed with the
-`kernel-worker` and the debugger that load it (`-SBxIOq09`) because `/assets/**` is
-served immutable; once they ship, depend on the npm release again.
+500 ("globalThis.process.getBuiltinModule is not a function"). Both are applied to the
+built `process-worker`, which was renamed with the `kernel-worker` and the debugger that
+load it (`-8WT7S-YY`) because `/assets/**` is served immutable; once they ship, depend on
+the npm release again.
+
+1.3.6 is the first release with
+[#54](https://github.com/maitrungduc1410/vivari/pull/54), which this playground used to
+vendor: an `http.Server` knows its connections, so `closeAllConnections()` and
+`closeIdleConnections()` close them. Vivari's `ConnectionsList` was always empty, so
+`server.close()` waited for every keep-alive or streaming response to end. `nuxt dev`
+closes its listener before a hard restart, so with `@nuxt/cli` 4.1 its `r` hung at
+"Restarting Nuxt in a new process..." while the preview was open, and `q` took 15 s ("3
+open connections").
 
 1.3.5 is the first release with
 [#52](https://github.com/maitrungduc1410/vivari/pull/52), which this playground used to
@@ -201,7 +204,7 @@ scripts/bench-cold-start.sh http://localhost:3000 3
 
 The Vercel project is linked to this repository (Git integration), so every push
 deploys. `vercel.json` sets the build command to `pnpm build:vercel`
-(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.5`,
+(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.6`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates both starters' snapshots into `public/snapshots/`, and
 runs `nuxt build`, so the snapshots ship as same-origin static files; a visitor downloads
@@ -231,7 +234,7 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
   "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
   the image needs another provider.
 
-- `@vivari/core` 1.3.5 creates its workers from `new URL("/assets/…", import.meta.url)`,
+- `@vivari/core` 1.3.6 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at
   `/assets/` (the postinstall copies it to `public/assets`).
 - The snapshot generator imports Vivari's repository-internal Node harness

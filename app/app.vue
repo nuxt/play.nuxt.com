@@ -253,29 +253,26 @@ function onTerminalResizeKey(e: KeyboardEvent) {
            818 px viewport, and the group would cut the panels' bottom 76 px, the
            terminal's last rows. -->
       <UDashboardPanel id="code" resizable :default-size="55" :min-size="30" :max-size="75" class="min-h-0" :class="view !== 'code' && 'max-lg:hidden'">
-        <UDashboardNavbar :toggle="false">
+        <UDashboardNavbar :toggle="false" :ui="{ root: 'px-4 sm:px-4' }">
           <template #left>
-            <!-- The wordmark sits on the logo's bottom edge, its caps 3/4 of the logo's
-                 height: baseline alignment and a matching cap height make one lockup.
-                 leading-0 keeps the title's descenders out of the height, so the
-                 navbar centers the logo itself. -->
-            <div class="flex items-baseline gap-1.5 me-1">
-              <a href="https://nuxt.com" aria-label="Nuxt home">
-                <NuxtLogo class="h-5 w-auto" />
-              </a>
-              <h1 class="text-[21px] leading-0 text-highlighted">Playground</h1>
-            </div>
-            <!-- Its value stays the page's starter: picking another loads the page again. -->
+            <a href="https://nuxt.com" aria-label="Nuxt home" class="me-1">
+              <NuxtLogo class="h-5 w-auto" />
+            </a>
+            <h1 class="sr-only">Nuxt Playground</h1>
+            <!-- Its value stays the page's starter: picking another loads the page again.
+                 It and the badge sit a few px below the navbar's center, in line with the wordmark. -->
             <USelect
               :model-value="starter" :items="starterItems" size="xs" color="neutral" variant="subtle"
-              :content="{ align: 'start' }" :ui="{ content: 'min-w-56', base: 'max-sm:pe-2', trailing: 'max-sm:hidden' }" aria-label="Nuxt version" data-testid="starter"
+              :content="{ align: 'start' }" :ui="{ content: 'min-w-56', base: 'py-0.5 max-sm:pe-2', trailing: 'max-sm:hidden' }" class="mt-[5px]" aria-label="Nuxt version" data-testid="starter"
               @update:model-value="pickStarter"
             >
-              <!-- Below sm the title and the view tabs leave room for the major alone. -->
-              <span class="max-sm:hidden">{{ STARTERS[starter].label }}</span><span class="sm:hidden">v{{ STARTERS[starter].major }}</span>
+              v{{ STARTERS[starter].major }}
             </USelect>
-            <UBadge variant="subtle" :color="phaseBadge.color" :icon="phaseBadge.icon" :ui="phaseBadge.ui" class="max-sm:hidden" data-testid="phase">
-              {{ phaseLabel[phase] }}<template v-if="phase === 'ready' && timings.hydrated"> in {{ fmt(timings.hydrated) }}</template>
+            <UBadge
+              variant="subtle" :color="phaseBadge.color" :icon="phaseBadge.icon" :ui="phaseBadge.ui" class="mt-1 max-sm:hidden" data-testid="phase"
+              :title="phase === 'ready' && timings.hydrated ? `Ready in ${fmt(timings.hydrated)}` : undefined"
+            >
+              {{ phaseLabel[phase] }}
             </UBadge>
           </template>
           <template #right>
@@ -292,7 +289,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
       </UDashboardPanel>
 
       <UDashboardPanel id="preview" class="min-h-0" :class="view !== 'preview' && 'max-lg:hidden'">
-        <UDashboardNavbar :toggle="false" :ui="{ left: 'flex-1', right: 'gap-1' }">
+        <UDashboardNavbar :toggle="false" :ui="{ root: 'px-2 sm:px-2', left: 'flex-1', right: 'gap-1' }">
           <template #left>
             <h2 class="sr-only">Preview</h2>
             <!-- An address bar, after the one nuxt.com's templates frame their demos with:

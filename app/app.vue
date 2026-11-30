@@ -40,7 +40,7 @@ let workbench: ReturnType<Awaited<typeof workbenchModule>['mountWorkbench']> | u
 watch(fs, async (files) => {
   if (!files || workbench) return
   const { mountWorkbench } = await workbenchModule
-  workbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, toast)
+  workbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, { path: previewPath, live: previewLive, open: openPreview }, toast)
 })
 onBeforeUnmount(() => workbench?.destroy())
 

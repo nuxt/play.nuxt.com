@@ -27,6 +27,8 @@ export interface Project extends ProjectFs {
    * with the error line it printed instead; null when it says neither within `ms`.
    */
   restarted(ms?: number): Promise<{ took: number, error?: string } | null>
+  /** Requests a path from nuxt dev, as the preview would. */
+  fetch(path: string): Promise<Response>
 }
 
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'installing' | 'starting' | 'rendering' | 'ready' | 'error'
@@ -863,6 +865,10 @@ export function usePlayground() {
         const timer = setTimeout(() => done(null), ms)
         outputListeners.add(listen)
       })
+    },
+    async fetch(path) {
+      if (!vivari) throw new Error('The VM is not running')
+      return fetch(vivari.previewUrl(PORT, path), { cache: 'no-store' })
     },
     // For the editor's language server: .nuxt and node_modules included.
     async stat(path) {

@@ -127,6 +127,17 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   nothing else uses, so it undoes Install. A toast (Nuxt UI's `toast.promise`) follows
   each one through the CLI's steps and Nuxt's restart, read off the terminal, then says
   what was installed and how long the restart took, or why it failed.
+- `app/pages.ts`: the workbench's Pages view, built like Modules: each route with the
+  file under `pages/` it comes from, nested routes indented. The routes are Nuxt's own,
+  read from the module nuxt dev's Vite serves for its router (`#build/routes`), so file
+  names, route groups and `definePageMeta`'s `path` and `alias` come out as Nuxt makes
+  them, on Nuxt 4 and 5. It reads them again when a page is added, renamed,
+  deleted or saved. vue-router's matcher, built from them, marks the route the preview is
+  on and fills a dynamic route's params: a click opens the file and, for a route without
+  required params, shows it in the preview; the arrow on a dynamic route asks for its
+  params, and Enter opens it. Its activity-bar icon is Lucide's signpost, which
+  `patches/codelet@0.2.0.patch` adds to codelet's icon set (an activity-bar container
+  takes only the name of one of codelet's own icons).
 - `app/lsp/`: the editor's Vue language server, [Volar](https://github.com/vuejs/language-tools)
   (`@vue/language-service`, what vue-tsc and the VS Code extension run) in a worker
   (`vue.worker.ts`, 1.7 MB gzipped, mostly TypeScript), spoken to over LSP by

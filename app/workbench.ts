@@ -9,6 +9,7 @@ import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
 import type { Project } from './composables/usePlayground'
 import { modules } from './modules'
+import { pages, type Preview } from './pages'
 import { vue } from './lsp/vue'
 
 // A codelet theme is plain colors, so its chrome is read off Nuxt UI's semantic tokens
@@ -51,7 +52,7 @@ export interface SaveTarget {
 }
 
 /** Mounts the workbench over `files`, the editor's copy of `project`; returns what saves every unsaved file, and its teardown. */
-export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project, toast: ReturnType<typeof useToast>) {
+export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveTarget, project: Project, preview: Preview, toast: ReturnType<typeof useToast>) {
   // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab
   // and in the explorer. That is a decoration rather than codelet's own unsaved dot:
   // in codelet 0.2.0, deleting a selection in a tab it holds unsaved loops the editor
@@ -84,13 +85,14 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
   // codelet 0.2.0's CSS server validates .gitignore as CSS, so it is left out.
   const lspParam = new URLSearchParams(location.search).get('lsp')
   const lspOn = (lspParam ? lspParam !== '0' : !matchMedia('(pointer: coarse)').matches) ? [vue(project)] : []
+  const pagesView = pages(files, project, preview)
   const workbench = new Workbench({
     parent,
     fs: files,
     open: ['/app/app.vue'],
     theme: currentTheme(),
     onSave: path => save([path]),
-    extensions: [unsaved, search, modules(files, project, toast), html(), json(), ...lspOn]
+    extensions: [unsaved, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))
@@ -98,6 +100,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
   function save(paths: string[]) {
     for (const path of paths) vm.save(path)
     refresh(paths)
+    pagesView.saved(paths)
   }
   return {
     saveAll: () => save(files.files().filter(path => !vm.isSaved(path))),

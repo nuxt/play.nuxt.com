@@ -277,7 +277,10 @@ export function usePlayground() {
         if (namedStarter) url.searchParams.set('nuxt', STARTERS[namedStarter].major)
         const r = await fetch(url)
         const body = await r.json().catch(() => null)
-        if (!r.ok) throw Object.assign(new Error(body?.message ?? `HTTP ${r.status}`), { name: `Could not import ${importName(source)}` })
+        if (!r.ok || !body?.files) {
+          const detail = body?.message ?? `the server answered HTTP ${r.status} with ${r.headers.get('content-type') ?? 'no content type'} instead of the project`
+          throw Object.assign(new Error(detail), { name: `Could not import ${importName(source)}` })
+        }
         mark('import')
         return body as ImportedProject
       })()

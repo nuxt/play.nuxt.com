@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { STARTERS, type StarterId } from '#shared/starters'
+import { FORGES, importName } from '#shared/imports'
 
-const { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -65,6 +66,7 @@ onMounted(() => {
       const status = (doc?.defaultView?.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus
       return {
         nuxt: { major: Number(STARTERS[starter].major), version: nuxtVersion.value },
+        import: imported.value ?? undefined,
         phase: phase.value,
         error: error.value,
         serving: serving.value,
@@ -88,8 +90,8 @@ async function share() {
 }
 
 // What was changed is kept in this browser and comes back on the next load, so the
-// way back to the starter (or to the share link as it was opened) is Reset.
-const onShareLink = location.hash.startsWith('#files=')
+// way back to the starter (or to the share link or import as it was opened) is Reset.
+const onShareLink = location.hash.startsWith('#files=') || !!source
 const resetOpen = ref(false)
 const resetting = ref(false)
 function confirmReset() {
@@ -101,6 +103,18 @@ const ago = (at: number) => {
   const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
   return minutes < 1 ? 'moments ago' : minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day')
 }
+// What an import brought, and what the playground changed to run it.
+watch(imported, (project) => {
+  if (!project) return
+  const left = project.skipped.length ? ` ${project.skipped.length} left out: ${project.skipped.map(s => `${s.path} (${s.reason})`).join(', ')}.` : ''
+  toast.add({
+    title: `Imported ${project.name}`,
+    description: `${project.files} files from ${project.forge} at ${project.sha.slice(0, 7)}.${project.notes.length ? ` ${project.notes.join('; ')}.` : ''}${left}`,
+    icon: 'i-lucide-git-branch',
+    duration: 10000,
+    actions: [{ label: `Open on ${project.forge}`, color: 'neutral', variant: 'outline', to: project.url, target: '_blank' }]
+  })
+})
 watch(restored, (draft) => {
   if (!draft) return
   toast.add({
@@ -176,7 +190,12 @@ const steps = computed(() => {
   const install = t.install || phase.value === 'installing'
     ? [{ label: 'Install your packages', detail: (!t.install && lastLine.value) || 'pnpm install, for what package.json adds to the starter', state: state(t.install, t.restore), took: span(t.restore, t.install) }]
     : []
+  // Only a page that imports a repository has this step, alongside the runtime's start.
+  const importStep = source
+    ? [{ label: `Import ${importName(source)}`, detail: imported.value ? `${imported.value.files} files from ${imported.value.forge} at ${imported.value.sha.slice(0, 7)}` : `From ${FORGES[source.forge].label}${source.ref ? ` at ${source.ref}` : ''}`, state: state(t.import, started), took: span(t.start, t.import) }]
+    : []
   return [
+    ...importStep,
     { label: 'Start the Node.js runtime', detail: 'Vivari, running in this tab', state: state(t.boot, started), took: span(t.start, t.boot) },
     {
       label: `Download the ${STARTERS[starter].label} starter`,

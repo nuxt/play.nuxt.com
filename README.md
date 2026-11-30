@@ -79,10 +79,40 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   A link is `/#files=` and the base64url of the gzipped JSON of those files: paths inside
   the project, each with its text, or null for a starter file to delete. Nothing is stored.
   Share links, the page's and these, leave out `pnpm-lock.yaml`: once `package.json` changes it
-  is the whole file, and opening the link installs from `package.json`.
+  is the whole file, and opening the link installs from `package.json`. With `"repo"` (a
+  directory's web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`)
+  and optionally `"ref"`, the link opens that import and `files` are what differs from it.
+- Imports (`shared/imports.ts`, `server/api/import/[...path].get.ts`): the page's path
+  opens a directory of a public repository as the project, in place of the starter's
+  files. `/github/<owner>/<repo>/<dir>` is the default branch; `/github/<owner>/<repo>/tree/<ref>/<dir>`,
+  as in GitHub's own URLs, or `?ref=`, a branch, tag or commit. `gitlab`, `codeberg` and
+  `bitbucket` work the same, as does each one's host (`/github.com/…`), so a web URL opens
+  with `https://` replaced by the playground's origin; a GitLab subgroup's project ends at
+  its URL's `-` (`/gitlab/group/sub/project/-/tree/main/playground`). The page reads the
+  files from `GET /api/import/<the same path>`, which reads the forge through
+  [forges](https://forges.link) (one client for each forge's API) on the server, as the
+  forges' raw file endpoints send no CORS headers. It resolves the ref to a commit and
+  redirects to `?ref=<sha>` (cached a minute), whose answer never changes (cached a year
+  on the CDN). On GitHub an import costs two API requests (the commit and the tree; the
+  files come from `raw.githubusercontent.com`, outside the API's limit), which without a
+  token is 60 an hour for the deployment: `NUXT_GITHUB_TOKEN` (no scopes) raises it to
+  5,000, and a used-up limit says until when. It leaves out `node_modules`, build output
+  and lockfiles, files over 1 MB (binary over 256 kB), and refuses over 500 files or 3 MB,
+  a private or missing repository, ref or directory, and a directory with neither
+  `nuxt.config` nor a `nuxt` dependency, each with a message that says so. The starter
+  is v5 when the project's `nuxt` is 5 or its nightly (the page loads again at `?nuxt=5`),
+  v4 otherwise, and `nuxt`, `vue` and `vue-router` run at the starter's versions:
+  `node_modules` is the starter's, and the import's `package.json` installs on load like
+  a share link's. Dependencies on the repository's workspace (`workspace:`, `link:`) go,
+  `catalog:` ones install at their latest, and a toast says what was changed or left out.
+  A module's playground that loads the module from `../src` still fails: only its
+  directory is imported. Its draft is keyed by the import's path, and Share links the
+  import at the commit it loaded (`?ref=<sha>`) with `#files=` of what differs from it.
+  **Bring my changes** to the other starter makes a plain share link of the project.
 - `app/webmcp.ts`: [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, for an agent
   driving this tab (Chrome's own agent, Playwright, agent-browser, the MCP-B relay):
-  `get_status`, `read_file`, `write_files`, `open_preview` and `create_share_link`. They
+  `get_status`, `read_file`, `write_files`, `open_preview`, `open_repository` (an import)
+  and `create_share_link`. They
   register only where `document.modelContext` exists: Chrome and Edge in an origin trial,
   which this site has no token for yet, or Chrome started with `--enable-features=WebMCP`.
 - `app/modules.ts`: the workbench's Modules view, a codelet extension with its own

@@ -16,6 +16,11 @@ export default defineNuxtConfig({
     head: { htmlAttrs: { lang: 'en' } }
   },
   colorMode: { preference: 'dark' },
+  runtimeConfig: {
+    // NUXT_GITHUB_TOKEN: a token with no scopes raises GitHub's API limit for
+    // imports (server/api/import) from 60 requests an hour to 5,000.
+    githubToken: ''
+  },
   routeRules: {
     '/**': { headers: isolation },
     // The preview Service Worker controls the whole origin: the playground's, which

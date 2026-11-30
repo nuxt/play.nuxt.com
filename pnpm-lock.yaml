@@ -145,6 +145,9 @@ importers:
       codelet:
         specifier: 0.2.0
         version: 0.2.0(patch_hash=abcd45a0f4a6fab2e6d9da6999ecff51c2e8b42835f4a926541ba27aa7b17ba9)(vue@3.5.45(typescript@6.0.3))
+      forges:
+        specifier: 0.4.1
+        version: 0.4.1
       nuxt:
         specifier: ^4.7.0
         version: 4.7.0(1adf2ad83e2f2d1fedf39feff9cf07ea)
@@ -2694,6 +2697,10 @@ packages:
         optional: true
       vite:
         optional: true
+
+  forges@0.4.1:
+    resolution: {integrity: sha512-FFvFo0gSAGpR/MWs/Rr7p0a4sp+quMk2Ysbe4sbCbS7FVtTjzyjWynMIVV43V/AlLbQRZmynnaiOHF/7yEM23w==}
+    engines: {node: '>=22.18'}
 
   fraction.js@5.3.4:
     resolution: {integrity: sha512-1X1NTtiJphryn/uLQz3whtY6jK3fTqoE3ohKs0tT+Ujr1W59oopxmoEh7Lu5p6vBaPbgoM0bzveAW4Qi5RyWDQ==}
@@ -7396,6 +7403,8 @@ snapshots:
       - rollup
       - unloader
       - webpack
+
+  forges@0.4.1: {}
 
   fraction.js@5.3.4: {}
 

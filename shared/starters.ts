@@ -17,6 +17,11 @@ export function starterNamed(value: unknown): StarterId | undefined {
   return id in STARTERS ? id as StarterId : undefined
 }
 
+/** The starter for a project's `nuxt` dependency: v5 for Nuxt 5 or its nightly, else the default. */
+export function starterFor(spec: unknown): StarterId {
+  return typeof spec === 'string' && /nightly@?5|(?:^|[\s^~=<>v|])5(?:\.|$|x|\s)/.test(spec) ? 'v5' : DEFAULT_STARTER
+}
+
 /** Puts the starter in a playground URL: ?nuxt=5, or no parameter for the default. */
 export function withStarter(url: URL, id: StarterId) {
   if (id === DEFAULT_STARTER) url.searchParams.delete('nuxt')

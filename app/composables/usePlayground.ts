@@ -3,6 +3,9 @@ import type { Terminal } from '@xterm/xterm'
 import type { FileSystem } from 'codelet/workbench'
 import type { ProjectFs } from '~/lsp/vue'
 import { DEFAULT_STARTER, STARTERS, starterNamed, withStarter, type StarterId } from '#shared/starters'
+import { toText } from '#shared/files'
+import { FORGES, importName, importPath, importWebUrl, parseImport } from '#shared/imports'
+import type { ImportedProject } from '../../server/api/import/[...path].get'
 import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 
 export const APP_DIR = '/home/user/app'
@@ -31,6 +34,8 @@ export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'installi
 /** One timestamp per step of a cold start, in ms since navigation start. */
 export interface Timings {
   start?: number
+  /** Only on a page that imports a repository: see importing. */
+  import?: number
   boot?: number
   snapshot?: number
   restore?: number
@@ -44,19 +49,7 @@ export interface Timings {
 
 const stripAnsi = (s: string) => s.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r(?!\n)/g, '\n')
 
-// codelet's FileSystem holds text, so a binary file is held as a data: URI, the
-// form its explorer and media tabs read; it goes back to the VM as bytes.
-const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon' }
-const utf8 = new TextDecoder('utf-8', { fatal: true })
-function toText(path: string, bytes: Uint8Array) {
-  try {
-    const text = utf8.decode(bytes)
-    if (!text.includes('\0')) return text
-  } catch { /* not UTF-8 */ }
-  let bin = ''
-  for (const b of bytes) bin += String.fromCharCode(b)
-  return `data:${MIME[path.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream'};base64,${btoa(bin)}`
-}
+// A file held as text (#shared/files) goes back to the VM as bytes when it is a data: URI.
 function toBytes(text: string): string | Uint8Array {
   const at = text.indexOf(';base64,')
   if (!text.startsWith('data:') || at < 0) return text
@@ -84,6 +77,12 @@ type Diff = Record<string, string | null>
 // (tens of KB in the link), and opening the link installs from package.json anyway.
 const LOCKFILE = 'pnpm-lock.yaml'
 const withoutLock = ({ [LOCKFILE]: _, ...diff }: Diff) => diff
+const diffOf = (from: Record<string, string>, to: Record<string, string>) => {
+  const diff: Diff = {}
+  for (const [p, text] of Object.entries(to)) if (text !== from[p]) diff[p] = text
+  for (const p of Object.keys(from)) if (!(p in to)) diff[p] = null
+  return diff
+}
 const sameDiff = (a: Diff, b: Diff) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(p => a[p] === b[p])
 
 // A project's package.json moved from one starter onto another: each field and
@@ -196,9 +195,16 @@ add(root)
 `
 
 export function usePlayground() {
+  const query = new URLSearchParams(location.search)
   // The starter this URL names (?nuxt=5), v4 without one: a link from before there
-  // were two opens where it was made.
-  const starter: StarterId = starterNamed(new URLSearchParams(location.search).get('nuxt')) ?? DEFAULT_STARTER
+  // were two opens where it was made. A page that imports a repository without
+  // ?nuxt= takes the one its package.json's nuxt asks for (server/api/import).
+  const namedStarter = starterNamed(query.get('nuxt'))
+  const starter: StarterId = namedStarter ?? DEFAULT_STARTER
+  // The repository directory this page's path imports (#shared/imports), loaded over
+  // the starter in place of its files; once loaded, `imported` says what it brought.
+  const source = parseImport(location.pathname, query.get('ref'))
+  const imported = shallowRef<(Omit<ImportedProject, 'files'> & { name: string, forge: string, url: string, files: number }) | null>(null)
   // The version node_modules holds, once the starter is restored.
   const nuxtVersion = ref<string | null>(null)
   const phase = ref<Phase>('idle')
@@ -222,6 +228,9 @@ export function usePlayground() {
   const fs = shallowRef<FileSystem | null>(null)
   // The starter as restored, for Share, keyed like share links: no leading slash.
   const original: Record<string, string> = {}
+  // The project this URL names before its #files=: the starter, or the import over it.
+  // A share link of an import holds what differs from the import.
+  let named: Record<string, string> = original
   let vivari: VivariInstance | null = null
   let vmSync: ReturnType<typeof sync> | null = null
   // The project is saved in this browser as a draft (../drafts.ts) and comes back on
@@ -230,7 +239,13 @@ export function usePlayground() {
   // edits made on a link survive a refresh too. `base` is the project the URL names,
   // as a diff from the starter: empty, or the share link's files. Each starter has its
   // own drafts: Nuxt 4's keep the keys they had before there were two.
-  const draftKeyOf = async (link: string) => (link ? await digest(link) : 'starter') + (starter === DEFAULT_STARTER ? '' : `@${starter}`)
+  // An import's drafts are keyed by its path too, with its ref as the URL gives it, so
+  // one on a branch survives the branch moving on.
+  let importKey = source ? importPath(source) : ''
+  const draftKeyOf = async (link: string) => {
+    const of = importKey ? `${importKey}#${link}` : link
+    return (of ? await digest(of) : 'starter') + (starter === DEFAULT_STARTER ? '' : `@${starter}`)
+  }
   let draftKey = ''
   let base: Diff = {}
   let starterId = ''
@@ -255,6 +270,19 @@ export function usePlayground() {
     try {
       // The editor's ~190 kB (gzipped) loads while the VM boots, not before it.
       const codelet = import('codelet/workbench')
+      // The import's files come from the server while the VM boots. Its errors (a
+      // private repository, a missing directory, the forge's rate limit) say what to fix.
+      const importing = source && (async () => {
+        const url = new URL(`/api/import${importPath(source)}`, location.origin)
+        if (namedStarter) url.searchParams.set('nuxt', STARTERS[namedStarter].major)
+        const r = await fetch(url)
+        const body = await r.json().catch(() => null)
+        if (!r.ok) throw Object.assign(new Error(body?.message ?? `HTTP ${r.status}`), { name: `Could not import ${importName(source)}` })
+        mark('import')
+        return body as ImportedProject
+      })()
+      // Awaited after the boot (and where it is used), not left unhandled until then.
+      importing?.catch(() => {})
       const { Vivari } = await import('@vivari/core')
       const params = new URLSearchParams(location.search)
       // ?snap=full picks public/snapshots/nuxt-v4-full.vvsnap (not pruned), and so on.
@@ -292,6 +320,15 @@ export function usePlayground() {
       // response has started, so nothing below fetch() can resume it: download it
       // again, past the HTTP cache, before giving up.
       const snapshotBytes = (async () => {
+        // Without ?nuxt=, the import names the starter to download; on another than
+        // this page's, the page loads again on it, as the menu by the title would.
+        if (importing && !namedStarter) {
+          const { starter: wanted } = await importing
+          if (wanted !== starter) {
+            location.replace(withStarter(new URL(location.href), wanted))
+            return new Promise<never>(() => {})
+          }
+        }
         for (let attempt = 1; ; attempt++) {
           try {
             const bytes = await fetchSnapshot(attempt > 1 ? 'reload' : params.has('nocache') ? 'no-store' : 'default')
@@ -305,11 +342,14 @@ export function usePlayground() {
           }
         }
       })()
+      snapshotBytes.catch(() => {})
       // VFS whole-file compression makes the restore 12x slower (6.0 s vs 0.5 s for
       // the starter) in exchange for memory; ?compress=1 turns it back on.
       // public/preview-sw.js is the SDK's Service Worker with a stopped page for pop-outs.
       vivari = await Vivari.boot({ compress: params.get('compress') === '1', serviceWorkerUrl: '/preview-sw.js' })
       mark('boot')
+      // An import that failed stops the start here, not after the starter's download.
+      await importing
 
       phase.value = 'downloading'
       const bytes = await snapshotBytes
@@ -342,9 +382,23 @@ export function usePlayground() {
       const exported = await vivari.export(APP_DIR, { exclude: HIDDEN })
       for (const file of exported.files) original[file.path] = toText(file.path, file.contents)
       starterId = await digest(JSON.stringify(Object.keys(original).sort().map(p => [p, original[p]])))
+      if (importing) {
+        const { files, ...about } = await importing
+        // The import replaces the starter's files, but for its package.json, when the
+        // directory has none, and the lockfile, which pnpm installs what package.json
+        // adds against.
+        named = { ...files }
+        for (const keep of ['package.json', LOCKFILE]) if (!(keep in named) && keep in original) named[keep] = original[keep]!
+        imported.value = { ...about, name: importName(source!), forge: FORGES[source!.forge].label, url: importWebUrl(source!, about.sha), files: Object.keys(files).length }
+      }
       const seed = { ...original }
       const link = location.hash.startsWith('#files=') ? location.hash.slice(7) : ''
-      if (link) base = await decodeFiles(link)
+      const project = { ...named }
+      for (const [path, contents] of Object.entries(link ? await decodeFiles(link) : {})) {
+        if (contents === null) delete project[path]
+        else project[path] = contents
+      }
+      base = diffOf(original, project)
       draftKey = await draftKeyOf(link)
       // A link pasted over this page only changes the hash, which loads nothing.
       addEventListener('hashchange', () => location.reload())
@@ -650,29 +704,37 @@ export function usePlayground() {
     }
   }
 
-  // The project as a diff from the starter, the form share links and drafts hold;
-  // `read` picks the text that counts as a file's.
-  function diffFromStarter(files: FileSystem, read: (path: string) => string) {
+  // The project as a diff from the starter (or `from`), the form share links and
+  // drafts hold; `read` picks the text that counts as a file's.
+  function diffFromStarter(files: FileSystem, read: (path: string) => string, from = original) {
     const diff: Diff = {}
     for (const p of files.files()) {
       const text = read(p)
-      if (text !== original[p.slice(1)]) diff[p.slice(1)] = text
+      if (text !== from[p.slice(1)]) diff[p.slice(1)] = text
     }
-    for (const p of Object.keys(original)) if (!files.exists(`/${p}`)) diff[p] = null
+    for (const p of Object.keys(from)) if (!files.exists(`/${p}`)) diff[p] = null
     return diff
   }
 
-  /** Puts the link to the project as the editor shows it in the address bar; resolves with it. */
+  /**
+   * Puts the link to the project as the editor shows it in the address bar; resolves with it.
+   * On an import, the link is the import at the commit it loaded, with what differs from it.
+   */
   async function share() {
     const files = fs.value
-    const diff = withoutLock(files ? diffFromStarter(files, p => files.read(p)) : {})
+    const diff = withoutLock(files ? diffFromStarter(files, p => files.read(p), named) : {})
     const link = Object.keys(diff).length ? await encodeFiles(diff) : ''
     const url = new URL(location.href)
+    if (source && imported.value) {
+      importKey = importPath({ ...source, ref: imported.value.sha })
+      url.pathname = importPath({ ...source, ref: undefined })
+      url.searchParams.set('ref', imported.value.sha)
+    }
     url.hash = link && `files=${link}`
     history.replaceState(null, '', url)
     // The page is on that link from now on: what changes next is its draft, and the
     // one of the URL it left stays as it is.
-    base = diff
+    base = withoutLock(files ? diffFromStarter(files, p => files.read(p)) : {})
     draftKey = await draftKeyOf(link)
     scheduleDraft()
     return url.toString()
@@ -711,6 +773,11 @@ export function usePlayground() {
   async function switchStarter(to: StarterId, carry: boolean) {
     const url = withStarter(new URL(location.href), to)
     url.hash = ''
+    // An import's project comes along as a share link of the other starter's.
+    if (source) {
+      url.pathname = '/'
+      url.searchParams.delete('ref')
+    }
     const files = fs.value
     if (carry && files) {
       const diff = withoutLock(diffFromStarter(files, p => files.read(p)))
@@ -810,5 +877,5 @@ export function usePlayground() {
     }
   }
 
-  return { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

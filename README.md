@@ -138,8 +138,8 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus three fixes that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus four fixes that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -151,9 +151,14 @@ server per address family, as in Node
 ([#57](https://github.com/maitrungduc1410/vivari/pull/57)): Nuxt DevTools' devframe
 listens on `localhost`, then on the same port at the other loopback address, and that
 second listen failed with `EADDRINUSE`, so `nuxt dev` with DevTools on stopped at
-`DF0052`. All three are applied to the built `process-worker`, which was renamed with the
+`DF0052`. Those three are applied to the built `process-worker`, which was renamed with the
 `kernel-worker` and the debugger that load it (`-B6WEUSz4`) because `/assets/**` is served
-immutable; once they ship, depend on the npm release again.
+immutable. And a frame inside the preview, such as the DevTools panel, reaches the
+WebSocket tunnel: the shim `sw.js` injects into a preview now relays a child frame's
+connection up to the playground and its replies back down. Without it the panel's RPC
+socket never opened and the panel stayed on "Loading...". That one is in the vendored
+`sw.js`, which `pnpm copy:sdk` copies to `public/` (served `no-cache`, so it keeps its
+name). Once they ship, depend on the npm release again.
 
 1.3.6 is the first release with
 [#54](https://github.com/maitrungduc1410/vivari/pull/54), which this playground used to

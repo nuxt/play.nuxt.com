@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { STARTERS, type StarterId } from '#shared/starters'
 
-const { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+const { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -373,6 +373,14 @@ function onTerminalResizeKey(e: KeyboardEvent) {
                 </div>
               </li>
             </ol>
+          </div>
+          <!-- nuxt dev run again listens about 3 s before it answers with its loading screen. -->
+          <div v-else-if="restarting" class="absolute inset-0 grid place-items-center bg-default p-6 text-center" data-testid="restarting">
+            <div class="flex flex-col items-center gap-2">
+              <UIcon name="i-lucide-loader-circle" class="size-6 text-primary motion-safe:animate-spin" />
+              <p class="text-sm font-medium text-highlighted">Starting nuxt dev</p>
+              <p class="text-xs text-muted">The preview opens on Nuxt’s loading screen once it answers.</p>
+            </div>
           </div>
           <div v-else-if="!serving" class="absolute inset-0 grid place-items-center bg-default p-6 text-center" data-testid="stopped">
             <div class="flex flex-col items-center gap-2">

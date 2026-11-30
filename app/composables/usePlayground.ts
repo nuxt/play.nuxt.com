@@ -210,8 +210,11 @@ export function usePlayground() {
   const previewUrl = ref<string | null>(null)
   // Whether the preview has shown a first page, which the start's steps make way for.
   const previewLoaded = ref(false)
-  // Whether nuxt dev listens on port 3000: false once it stops, until it is run again.
+  // Whether nuxt dev listens on port 3000 and the preview shows it: false once it
+  // stops, until it is run again and the preview has loaded from it.
   const serving = ref(false)
+  // Whether nuxt dev, run again, listens while the preview still shows the page from before.
+  const restarting = ref(false)
   // The path, query and hash the preview shows, as the app sees them (no /preview/3000).
   const previewPath = ref('/')
   let frame: HTMLIFrameElement | null = null
@@ -385,20 +388,35 @@ export function usePlayground() {
       // run and well before it can render: Nuxt CLI answers with its loading screen
       // until then, which reloads itself into the app. The port is bound, closed and
       // bound again within a few ms while nuxt dev starts, so only one that stays
-      // bound counts. The same goes for a nuxt dev run again from the terminal,
-      // which comes back on the page the preview was showing.
+      // bound counts. The same goes for a nuxt dev run again from the terminal (or
+      // restarted with `r`), which comes back on the page the preview was showing.
+      // The frame keeps its old document (the app, or Vivari's "No server listening")
+      // until that request is answered, about 3 s later, so it counts as serving only
+      // once the new page has loaded. Until then the preview says nuxt dev is starting.
       let bound: ReturnType<typeof setTimeout> | undefined
+      let binds = 0
       vivari.on('port', (port, kind, url) => {
         if (port !== PORT) return
         clearTimeout(bound)
+        const bind = ++binds
         if (kind === 'close') {
           serving.value = false
+          restarting.value = false
           return
         }
         bound = setTimeout(() => {
-          serving.value = true
-          if (previewUrl.value) openPreview()
-          else previewUrl.value = url
+          if (!previewUrl.value) {
+            serving.value = true
+            previewUrl.value = url
+            return
+          }
+          restarting.value = true
+          iframe.addEventListener('load', () => {
+            if (bind !== binds) return
+            restarting.value = false
+            serving.value = true
+          }, { once: true })
+          openPreview()
         }, 100)
       })
       // The server has answered a request: from here the app itself is on its way.
@@ -791,5 +809,5 @@ export function usePlayground() {
     }
   }
 
-  return { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

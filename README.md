@@ -42,7 +42,8 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   preview (which lists each startup step with its progress and time until
   `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
   server, switches to a 390 px mobile width, and opens it in a new tab, which the
-  Service Worker routes back to this tab's VM), terminal (`app/terminal.ts`: xterm on Vivari's interactive
+  Service Worker routes back to this tab's VM; `public/preview-sw.js`, which imports the SDK's
+  `sw.js`, gives that tab a page that reloads itself once a stopped `nuxt dev` is back), terminal (`app/terminal.ts`: xterm on Vivari's interactive
   `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i`, `pnpm add` and `nuxt add ui` run
   the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash, after `?nuxt=5` on Nuxt 5). The

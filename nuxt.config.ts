@@ -18,8 +18,10 @@ export default defineNuxtConfig({
   colorMode: { preference: 'dark' },
   routeRules: {
     '/**': { headers: isolation },
-    // The SDK's preview Service Worker controls the whole origin.
-    '/sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
+    // The preview Service Worker controls the whole origin: the playground's, which
+    // imports the SDK's.
+    '/preview-sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
+    '/sw.js': { headers: { ...isolation, 'Cache-Control': 'no-cache' } },
     '/snapshots/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } },
     // The Vue language server's types pack (scripts/build-starter-snapshot.mjs).
     '/types/**': { headers: { ...isolation, 'Cache-Control': 'public, max-age=3600' } },

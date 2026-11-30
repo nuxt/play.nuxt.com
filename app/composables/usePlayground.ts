@@ -307,7 +307,8 @@ export function usePlayground() {
       })()
       // VFS whole-file compression makes the restore 12x slower (6.0 s vs 0.5 s for
       // the starter) in exchange for memory; ?compress=1 turns it back on.
-      vivari = await Vivari.boot({ compress: params.get('compress') === '1' })
+      // public/preview-sw.js is the SDK's Service Worker with a stopped page for pop-outs.
+      vivari = await Vivari.boot({ compress: params.get('compress') === '1', serviceWorkerUrl: '/preview-sw.js' })
       mark('boot')
 
       phase.value = 'downloading'

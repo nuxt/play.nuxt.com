@@ -136,18 +136,22 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus two fixes that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus three fixes that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
 checkout the snapshot is built with (`patches/vivari-writefile-fd.patch`). And
 `process.getBuiltinModule(id)` (Node 22.3) exists: Nitro 3, which Nuxt 5 runs on, reaches
 `node:fs` and `node:url` through it, and without it every page of the v5 starter answered
-500 ("globalThis.process.getBuiltinModule is not a function"). Both are applied to the
-built `process-worker`, which was renamed with the `kernel-worker` and the debugger that
-load it (`-8WT7S-YY`) because `/assets/**` is served immutable; once they ship, depend on
-the npm release again.
+500 ("globalThis.process.getBuiltinModule is not a function"). And a port takes one
+server per address family, as in Node
+([#57](https://github.com/maitrungduc1410/vivari/pull/57)): Nuxt DevTools' devframe
+listens on `localhost`, then on the same port at the other loopback address, and that
+second listen failed with `EADDRINUSE`, so `nuxt dev` with DevTools on stopped at
+`DF0052`. All three are applied to the built `process-worker`, which was renamed with the
+`kernel-worker` and the debugger that load it (`-B6WEUSz4`) because `/assets/**` is served
+immutable; once they ship, depend on the npm release again.
 
 1.3.6 is the first release with
 [#54](https://github.com/maitrungduc1410/vivari/pull/54), which this playground used to

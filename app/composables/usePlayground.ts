@@ -376,7 +376,12 @@ export function usePlayground() {
       // VFS whole-file compression makes the restore 12x slower (6.0 s vs 0.5 s for
       // the starter) in exchange for memory; ?compress=1 turns it back on.
       // public/preview-sw.js is the SDK's Service Worker with a stopped page for pop-outs.
-      vivari = await Vivari.boot({ compress: params.get('compress') === '1', serviceWorkerUrl: '/preview-sw.js' })
+      // depCache: false, as installs.ts keeps the packed install: Vivari's own cache
+      // packed node_modules with pnpm's store and caches (591 MB with @nuxt/ui) after
+      // every new lockfile, and reads it back only when node_modules is missing, which
+      // the starter snapshot never leaves it. What earlier visits stored there goes.
+      vivari = await Vivari.boot({ compress: params.get('compress') === '1', depCache: false, serviceWorkerUrl: '/preview-sw.js' })
+      navigator.storage?.getDirectory?.().then(root => root.removeEntry('vv-depcache', { recursive: true })).catch(() => {})
       mark('boot')
       // An import that failed stops the start here, not after the starter's download.
       await importing

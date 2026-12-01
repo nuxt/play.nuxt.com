@@ -179,8 +179,8 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus seven fixes that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus seven fixes and one option that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -205,8 +205,14 @@ a process builds keeps its `Cookie`, as Node's does: a browser's drops the heade
 spec forbids a page to set, and Nuxt's `useSession()` reads the cookie off a web `Request`,
 so nuxt-auth-utils' `setUserSession()` lasted one response and atidone's `/todos` answered
 401 after signing in. Those six are applied to the built `process-worker`, which was renamed
-with the `kernel-worker` and the debugger that load it (`-G81O8T8s`) because `/assets/**` is
-served immutable. And a frame inside the preview, such as the DevTools panel, reaches the
+with the `kernel-worker` and the debugger that load it (`-wxndLmzB`) because `/assets/**` is
+served immutable. The option is `Vivari.boot({ depCache: false })`, which the playground
+passes: Vivari's dependency cache packed `node_modules` into OPFS `vv-depcache/` after each
+install with a new lockfile (591 MB with `@nuxt/ui`, pnpm's store and caches included) and
+read it back only when `node_modules` is missing, which the starter snapshot never leaves it;
+`installs.ts` keeps the packed install instead. With it off, the kernel saves and restores
+nothing and the file system worker (renamed `-7aINk-WC`) does not create the directory; the
+playground deletes what earlier visits left there. And a frame inside the preview, such as the DevTools panel, reaches the
 WebSocket tunnel: the shim `sw.js` injects into a preview now relays a child frame's
 connection up to the playground and its replies back down. Without it the panel's RPC
 socket never opened and the panel stayed on "Loading...". That one is in the vendored

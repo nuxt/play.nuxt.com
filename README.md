@@ -179,8 +179,8 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus seven fixes and one option that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus eight fixes and one option that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -215,9 +215,13 @@ nothing and the file system worker (renamed `-7aINk-WC`) does not create the dir
 playground deletes what earlier visits left there. And a frame inside the preview, such as the DevTools panel, reaches the
 WebSocket tunnel: the shim `sw.js` injects into a preview now relays a child frame's
 connection up to the playground and its replies back down. Without it the panel's RPC
-socket never opened and the panel stayed on "Loading...". That one is in the vendored
-`sw.js`, which `pnpm copy:sdk` copies to `public/` (served `no-cache`, so it keeps its
-name). Once they ship, depend on the npm release again.
+socket never opened and the panel stayed on "Loading...". And a preview's redirect to its
+own root stays in the preview: the Service Worker puts `/preview/<port>` on a `Location` such
+as h3's `sendRedirect(event, '/todos')` writes. Followed as is, it left the preview (a
+redirect keeps the referrer `preview-sw.js` decides by, the playground's when its path box
+set the frame's `src`), and the preview showed the playground inside itself. Those two are
+in the vendored `sw.js`, which `pnpm copy:sdk` copies to `public/` (served `no-cache`, so it
+keeps its name). Once they ship, depend on the npm release again.
 
 1.3.6 is the first release with
 [#54](https://github.com/maitrungduc1410/vivari/pull/54), which this playground used to

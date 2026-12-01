@@ -122,8 +122,8 @@ importers:
         specifier: ^4.13.0
         version: 4.13.0(ea8c9c51d9ac7639ef7e745e1d6885b4)
       '@vivari/core':
-        specifier: file:./vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz
-        version: file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz
+        specifier: file:./vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz
+        version: file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz
       '@volar/language-server':
         specifier: 2.4.30
         version: 2.4.30(typescript@6.0.3)
@@ -1826,8 +1826,8 @@ packages:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
       vue: ^3.2.25 || ^3.6.0-rc.15
 
-  '@vivari/core@file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz':
-    resolution: {integrity: sha512-nwlnLKDEtKYLQreEdnHb29PySRZfy6pXewlX6Ezz/bwKqDQS/trrrlqE/TJZtj0OhIor4IcDokUsIfHGyw7P3A==, tarball: file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz}
+  '@vivari/core@file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz':
+    resolution: {integrity: sha512-L19H8oImxBhB5QWX0NTmkTfwu+7nC7igSCxZC0CjzAEN70GpfdRO/UklsFdhoCjBPmrfQ85iVYSGXrqeVviQNQ==, tarball: file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz}
     version: 1.3.6
 
   '@volar/language-core@2.4.30':
@@ -6484,7 +6484,7 @@ snapshots:
       vite: 8.3.8(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)
       vue: 3.5.46(typescript@6.0.3)
 
-  '@vivari/core@file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz': {}
+  '@vivari/core@file:vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request.tgz': {}
 
   '@volar/language-core@2.4.30':
     dependencies:

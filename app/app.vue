@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { STARTERS, type StarterId } from '#shared/starters'
 import { FORGES, importName } from '#shared/imports'
+import { usePreviewColorMode } from './colormode'
 
 const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
@@ -171,6 +172,28 @@ function goTo() {
 const previewLive = computed(() => phase.value === 'ready' && serving.value)
 // Mobile shows the preview in a phone-width frame.
 const device = ref<'desktop' | 'mobile'>('desktop')
+
+// The app's own light, dark or system mode, for an app with @nuxtjs/color-mode
+// (./colormode.ts). The playground's toggle keeps its preference under another key.
+const { mode: appMode, set: setAppMode } = usePreviewColorMode(iframe)
+const appModes = [
+  { label: 'Light', value: 'light', icon: 'i-lucide-sun' },
+  { label: 'Dark', value: 'dark', icon: 'i-lucide-moon' },
+  { label: 'System', value: 'system', icon: 'i-lucide-sun-moon' }
+]
+const appModeItems = computed(() => appModes.map(({ label, value, icon }) => ({
+  label, icon, type: 'checkbox' as const, checked: appMode.value?.preference === value,
+  // A page with definePageMeta({ colorMode }) keeps its own until it is left.
+  disabled: appMode.value?.forced,
+  onUpdateChecked: () => setAppMode(value)
+})))
+const appModeIcon = computed(() => appModes.find(m => m.value === appMode.value?.preference)?.icon ?? 'i-lucide-palette')
+const appModeTip = computed(() => {
+  const mode = appMode.value
+  if (!mode) return ''
+  if (mode.forced) return `The app's color mode: ${mode.value}, set by this page`
+  return `The app's color mode: ${mode.preference}${mode.preference === 'system' ? ` (${mode.value})` : ''}`
+})
 
 const fmt = (ms?: number) => ms === undefined ? '…' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1)
@@ -343,6 +366,11 @@ function onTerminalResizeKey(e: KeyboardEvent) {
                 />
               </UTooltip>
             </div>
+            <UDropdownMenu v-if="appMode" :items="appModeItems" :content="{ align: 'end' }">
+              <UTooltip :text="appModeTip">
+                <UButton :icon="appModeIcon" color="neutral" variant="ghost" size="sm" aria-label="App color mode" data-testid="app-color-mode" />
+              </UTooltip>
+            </UDropdownMenu>
             <UTooltip text="Open in a new tab">
               <UButton icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" size="sm" aria-label="Open preview in a new tab" :disabled="!previewLive" @click="popOutPreview" />
             </UTooltip>

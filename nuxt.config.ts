@@ -15,7 +15,9 @@ export default defineNuxtConfig({
   app: {
     head: { htmlAttrs: { lang: 'en' } }
   },
-  colorMode: { preference: 'dark' },
+  // The preview is on this origin, so an app with @nuxtjs/color-mode shares this
+  // localStorage: under the module's default key, this toggle would set its mode too.
+  colorMode: { preference: 'dark', storageKey: 'playground-color-mode' },
   runtimeConfig: {
     // NUXT_GITHUB_TOKEN: a token with no scopes raises GitHub's API limit for
     // imports (server/api/import) from 60 requests an hour to 5,000.

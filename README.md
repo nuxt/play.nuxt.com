@@ -41,7 +41,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
   `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
-  server, switches to a 390 px mobile width, and opens it in a new tab, which the
+  server, switches to a 390 px mobile width, sets the app's light, dark or system mode when it uses
+  `@nuxtjs/color-mode` (alone or through Nuxt UI; `app/colormode.ts` sets the preference on the
+  app's own `$colorMode`, so it keeps it with its own options, and the Service Worker keeps popped-out
+  tabs on the same mode live), and opens it in a new tab, which the
   Service Worker routes back to this tab's VM; `public/preview-sw.js`, which imports the SDK's
   `sw.js`, gives that tab a page that reloads itself once a stopped `nuxt dev` is back, and
   sends a frame a preview navigates to a root path, such as Nuxt DevTools' panel at

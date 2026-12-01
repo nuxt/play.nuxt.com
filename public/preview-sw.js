@@ -29,11 +29,62 @@ self.addEventListener = (type, listener, options) => addListener(type, type !== 
       }
       if (event.request.mode === 'navigate' && event.request.destination === 'document') {
         const respondWith = event.respondWith.bind(event)
-        Object.defineProperty(event, 'respondWith', { value: response => respondWith(Promise.resolve(response).then(stopped)) })
+        Object.defineProperty(event, 'respondWith', { value: response => respondWith(Promise.resolve(response).then(stopped).then(r => withColorModeSync(r, event.request))) })
       }
       return listener(event)
     }, options)
 importScripts('/sw.js')
+
+// The app's color mode, kept the same in the playground's preview and the tabs popped
+// out of it (app/colormode.ts). A tab's page gets a script that applies what the
+// playground sends and sends what its app changes itself; the playground passes that
+// on to its preview and its other tabs. They go where the SDK sends a tab's ws/SSE
+// frames, by the same routing: the playground's to its own tabs, a tab's to the
+// playground it came from. These two helpers are outside the SDK's API: recheck them
+// when @vivari/core changes.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== COLOR_MODE || typeof event.data.preference !== 'string') return
+  const message = { type: COLOR_MODE, preference: event.data.preference }
+  const source = event.source
+  const fromTab = source && (frameKernel.has(source.id) || source.url.includes('/preview/'))
+  event.waitUntil(fromTab ? forwardOutboundFrame(message, source.id) : broadcastInboundFrame(message, source?.id))
+})
+const COLOR_MODE = 'playground-color-mode'
+
+async function withColorModeSync(response, request) {
+  if (!new URL(request.url).pathname.startsWith('/preview/') || !response.headers.get('Content-Type')?.includes('text/html')) return response
+  const html = await response.text()
+  const script = `<script>(${colorModeSync})(${JSON.stringify(COLOR_MODE)})</script>`
+  const headers = new Headers(response.headers)
+  headers.delete('Content-Length')
+  return new Response(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : script + html, { status: response.status, statusText: response.statusText, headers })
+}
+
+// Runs in the tab: the module's own `$colorMode`, read every 250 ms as the playground
+// does. What the playground sends waits until the app is there.
+function colorModeSync(type) {
+  const sw = navigator.serviceWorker
+  if (!sw) return
+  let known, wanted
+  const colorMode = () => document.querySelector('#__nuxt, [data-v-app]')?.__vue_app__?.$nuxt?.$colorMode
+  sw.addEventListener('message', (event) => {
+    if (event.data?.type === type) wanted = event.data.preference
+  })
+  sw.startMessages()
+  setInterval(() => {
+    const mode = colorMode()
+    if (!mode) return
+    if (wanted !== undefined) {
+      known = mode.preference = wanted
+      wanted = undefined
+    } else if (known === undefined) {
+      known = mode.preference
+    } else if (mode.preference !== known) {
+      known = mode.preference
+      sw.controller?.postMessage({ type, preference: known })
+    }
+  }, 250)
+}
 
 // Where a navigation from a preview page to a path outside any preview belongs.
 function intoPreview(request) {

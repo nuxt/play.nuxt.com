@@ -1,5 +1,5 @@
 // The playground's Service Worker: the SDK's (/sw.js, copied from @vivari/core),
-// with two changes.
+// with three changes.
 //
 // A page in a preview that navigates a frame to a root path, such as Nuxt DevTools'
 // panel at /__devtools/, reached the playground's own server: the SDK routes a
@@ -14,11 +14,49 @@
 // on it once nuxt dev was back. A tab's navigation that gets it now gets a page that
 // says so and reloads itself once the port answers again. The preview iframe is left
 // alone: the playground covers and reloads it itself.
+//
+// And a preview's images, media, stylesheets and scripts from other hosts. The SDK
+// serves previews with COEP: require-corp, which blocks every such no-cors response that
+// sends no Cross-Origin-Resource-Policy: most image hosts send none. Where the browser
+// keeps a frame cross-origin isolated with COEP: credentialless (Chromium and Firefox,
+// which the page checks with PROBE_PATH), previews get that instead, and those requests
+// go out without cookies. Elsewhere (Safari and every iOS browser, which read the value
+// as no policy and then refuse the frame) this worker fetches them itself: with CORS
+// when the host allows it, else through the playground's /api/proxy, and answers with
+// CORP added.
+const PROBE_PATH = '/__coep-credentialless'
+const CONFIG_CACHE = 'play-config'
+const CREDENTIALLESS_KEY = 'https://play.config/coep-credentialless'
+let credentialless = false
+const restored = caches.open(CONFIG_CACHE)
+  .then(cache => cache.match(CREDENTIALLESS_KEY))
+  .then(async (hit) => { if (hit) credentialless = await hit.json() === true })
+  .catch(() => {})
+addEventListener('message', (event) => {
+  if (event.data?.type !== 'play-coep-credentialless') return
+  credentialless = event.data.supported === true
+  event.waitUntil(caches.open(CONFIG_CACHE)
+    .then(cache => cache.put(CREDENTIALLESS_KEY, new Response(JSON.stringify(credentialless))))
+    .catch(() => {}))
+})
+
 const addListener = self.addEventListener.bind(self)
 self.addEventListener = (type, listener, options) => addListener(type, type !== 'fetch'
   ? listener
   : (event) => {
-      const into = event.request.mode === 'navigate' && intoPreview(event.request)
+      const { request } = event
+      const url = new URL(request.url)
+      if (request.mode === 'navigate' && url.pathname === PROBE_PATH) {
+        return event.respondWith(new Response('<!doctype html><title>credentialless</title>', {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cross-Origin-Embedder-Policy': 'credentialless', 'Cross-Origin-Resource-Policy': 'same-origin' }
+        }))
+      }
+      // Until the stored answer is read, a revived worker takes such a request too: it
+      // answers it the same way in every browser.
+      if (!credentialless && request.method === 'GET' && request.mode === 'no-cors' && url.origin !== self.location.origin && /^https?:$/.test(url.protocol)) {
+        return event.respondWith(foreign(event))
+      }
+      const into = request.mode === 'navigate' && intoPreview(request)
       if (into) {
         // Not Response.redirect(): WebKit refuses a redirect into a frame of a COEP
         // page unless the 302 carries COEP itself, as the SDK's own redirect does.
@@ -27,9 +65,15 @@ self.addEventListener = (type, listener, options) => addListener(type, type !== 
           headers: { 'Location': into, 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' }
         }))
       }
-      if (event.request.mode === 'navigate' && event.request.destination === 'document') {
+      const tab = request.mode === 'navigate' && request.destination === 'document'
+      const preview = url.pathname.includes('/preview/')
+      if (tab || preview) {
         const respondWith = event.respondWith.bind(event)
-        Object.defineProperty(event, 'respondWith', { value: response => respondWith(Promise.resolve(response).then(stopped).then(r => withColorModeSync(r, event.request))) })
+        Object.defineProperty(event, 'respondWith', {
+          value: response => respondWith(Promise.resolve(response)
+            .then(r => tab ? stopped(r).then(r => withColorModeSync(r, request)) : r)
+            .then(r => preview ? embedder(r) : r))
+        })
       }
       return listener(event)
     }, options)
@@ -94,6 +138,42 @@ function intoPreview(request) {
   try { from = new URL(request.referrer) } catch { return null }
   const port = from.origin === self.location.origin && from.pathname.match(/^\/preview\/(\d+)\//)?.[1]
   return port ? `/preview/${port}${url.pathname}${url.search}` : null
+}
+
+// The SDK's own preview responses carry require-corp; this is what turns them into
+// credentialless where that works.
+async function embedder(response) {
+  await restored
+  if (credentialless && response.headers.get('Cross-Origin-Embedder-Policy') === 'require-corp') {
+    response.headers.set('Cross-Origin-Embedder-Policy', 'credentialless')
+  }
+  return response
+}
+
+// A no-cors request to another origin. The playground's own (its Modules panel's
+// icons send CORP) goes out as it is. A preview's is sent without credentials, as
+// credentialless would send it. Its response is rebuilt so it is not opaque and
+// carries CORP; a rebuilt response also keeps the request's URL, which a stylesheet's
+// relative url()s resolve against. Origins that refused CORS once go straight to
+// the proxy.
+const noCors = new Set()
+async function foreign(event) {
+  const { request } = event
+  const client = event.clientId && await self.clients.get(event.clientId)
+  if (!client?.url.includes('/preview/')) return fetch(request)
+  const origin = new URL(request.url).origin
+  const range = request.headers.get('Range')
+  const headers = range ? { Range: range } : {}
+  let response = noCors.has(origin)
+    ? null
+    : await fetch(request.url, { mode: 'cors', credentials: 'omit', headers, referrerPolicy: 'no-referrer' }).catch(() => null)
+  if (!response) {
+    noCors.add(origin)
+    response = await fetch(`/api/proxy?url=${encodeURIComponent(request.url)}`, { headers })
+  }
+  const out = new Headers(response.headers)
+  out.set('Cross-Origin-Resource-Policy', 'cross-origin')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: out })
 }
 
 async function stopped(response) {

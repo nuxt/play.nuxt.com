@@ -382,6 +382,7 @@ export function usePlayground() {
       // the starter snapshot never leaves it. What earlier visits stored there goes.
       vivari = await Vivari.boot({ compress: params.get('compress') === '1', depCache: false, serviceWorkerUrl: '/preview-sw.js' })
       navigator.storage?.getDirectory?.().then(root => root.removeEntry('vv-depcache', { recursive: true })).catch(() => {})
+      checkCredentialless()
       mark('boot')
       // An import that failed stops the start here, not after the starter's download.
       await importing
@@ -672,6 +673,24 @@ export function usePlayground() {
   // return is expected: COOP severs the new tab from this one.
   function popOutPreview() {
     if (vivari) window.open(vivari.previewUrl(PORT, previewPath.value), '_blank')
+  }
+
+  // Tells the preview Service Worker whether this browser keeps a frame served with
+  // COEP: credentialless cross-origin isolated inside this page (public/preview-sw.js
+  // then serves previews with it, so they load images from hosts that send no CORP).
+  // Safari reads the value as no policy and refuses the frame: its load leaves a
+  // document this page cannot read, and the worker keeps require-corp.
+  function checkCredentialless() {
+    const probe = document.createElement('iframe')
+    probe.hidden = true
+    probe.src = '/__coep-credentialless'
+    probe.addEventListener('load', () => {
+      let supported = false
+      try { supported = probe.contentDocument?.title === 'credentialless' && probe.contentWindow!.crossOriginIsolated } catch { /* refused */ }
+      probe.remove()
+      navigator.serviceWorker.controller?.postMessage({ type: 'play-coep-credentialless', supported })
+    }, { once: true })
+    document.body.append(probe)
   }
 
   // attachPreview delivers the dev server's ws/SSE frames (Vite HMR) only to the

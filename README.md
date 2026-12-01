@@ -180,7 +180,7 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 ## Setup
 
 `@vivari/core` is the npm release 1.3.6 plus eight fixes and one option that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect.tgz`. `fs.writeFileSync(fd, string)`,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -204,8 +204,12 @@ exited with code 1", from "Neon: unsupported Linux architecture: wasm32"). And a
 a process builds keeps its `Cookie`, as Node's does: a browser's drops the headers the Fetch
 spec forbids a page to set, and Nuxt's `useSession()` reads the cookie off a web `Request`,
 so nuxt-auth-utils' `setUserSession()` lasted one response and atidone's `/todos` answered
-401 after signing in. Those six are applied to the built `process-worker`, which was renamed
-with the `kernel-worker` and the debugger that load it (`-wxndLmzB`) because `/assets/**` is
+401 after signing in. That `Request` is a subclass of the browser's, and a `Request` built
+with the browser's class still passes `instanceof Request`, as Nitro 3's dev server needs:
+env-runner's proxy (httpxy) reads the URL off a `Request`
+and otherwise parses the object itself, so every page of the v5 starter answered "Cannot GET
+/" ("Failed to construct 'URL': Invalid URL"). Those six are applied to the built `process-worker`, which was renamed
+with the `kernel-worker` and the debugger that load it (`-ow3fpinq`) because `/assets/**` is
 served immutable. The option is `Vivari.boot({ depCache: false })`, which the playground
 passes: Vivari's dependency cache packed `node_modules` into OPFS `vv-depcache/` after each
 install with a new lockfile (591 MB with `@nuxt/ui`, pnpm's store and caches included) and

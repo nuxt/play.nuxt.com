@@ -179,8 +179,8 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus four fixes that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus six fixes that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -192,9 +192,17 @@ server per address family, as in Node
 ([#57](https://github.com/maitrungduc1410/vivari/pull/57)): Nuxt DevTools' devframe
 listens on `localhost`, then on the same port at the other loopback address, and that
 second listen failed with `EADDRINUSE`, so `nuxt dev` with DevTools on stopped at
-`DF0052`. Those three are applied to the built `process-worker`, which was renamed with the
-`kernel-worker` and the debugger that load it (`-B6WEUSz4`) because `/assets/**` is served
-immutable. And a frame inside the preview, such as the DevTools panel, reaches the
+`DF0052`. And a pnpm bin run through its `node_modules/.bin` shim sees the `NODE_PATH` the
+shim exports, pnpm's hoisted `node_modules/.pnpm/node_modules`: Vivari runs the `.js` the
+shim execs without the shim, and Tailwind resolves `@import "tailwindcss"` through
+`NODE_PATH`, so an import whose `tailwindcss` comes only from `@nuxt/ui`'s peer, such as
+[atidone](https://github.com/atinux/atidone), failed every page with "Can't resolve
+'tailwindcss'". And `@libsql/client`'s local databases run on the VM's `node:sqlite`:
+libsql's native addon has no wasm32 build, so NuxtHub's default SQLite database
+(`hub: { db: 'sqlite' }`), which imports it at startup, crashed Nitro's dev worker ("worker
+exited with code 1", from "Neon: unsupported Linux architecture: wasm32"). Those five are
+applied to the built `process-worker`, which was renamed with the `kernel-worker` and the
+debugger that load it (`-YaXH7z6l`) because `/assets/**` is served immutable. And a frame inside the preview, such as the DevTools panel, reaches the
 WebSocket tunnel: the shim `sw.js` injects into a preview now relays a child frame's
 connection up to the playground and its replies back down. Without it the panel's RPC
 socket never opened and the panel stayed on "Loading...". That one is in the vendored

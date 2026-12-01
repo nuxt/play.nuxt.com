@@ -7,6 +7,7 @@ import { toText } from '#shared/files'
 import { FORGES, importName, importPath, importWebUrl, parseImport } from '#shared/imports'
 import type { ImportedProject } from '../../server/api/import/[...path].get'
 import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
+import { canKeepInstalls, clearInstalls, loadInstall, saveInstall } from '../installs'
 
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
@@ -259,6 +260,8 @@ export function usePlayground() {
   const changed = ref(false)
   // Set when this load brought a draft back, for the page to say so.
   const restored = ref<{ savedAt: number, starterUpdated: boolean } | null>(null)
+  // Set when this load restored node_modules from this browser (../installs.ts): its size and time.
+  const installRestored = ref('')
   // Each chunk the shell prints, without ANSI codes, for Project.restarted.
   const outputListeners = new Set<(text: string) => void>()
   // Who hears about the .nuxt and node_modules entries WATCHER reports.
@@ -293,6 +296,27 @@ export function usePlayground() {
       // ?snap=full picks public/snapshots/nuxt-v4-full.vvsnap (not pruned), and so on.
       const variant = params.get('snap')
       const snapName = `nuxt-${starter}${variant ? `-${variant.replace(/[^a-z0-9-]/gi, '')}` : ''}`
+      // The starter snapshot's version, for the installs kept in this browser (../installs.ts).
+      let snapshotTag = ''
+      // What an install's node_modules follows from: the starter's node_modules, and what
+      // package.json and the lockfile ask for.
+      const installKey = (packageJson = '', lockfile = '') => {
+        let pnpm
+        try { pnpm = JSON.parse(packageJson).pnpm } catch { /* dependencies() is null too */ }
+        return digest(JSON.stringify([snapName, snapshotTag, dependencies(packageJson), pnpm, lockfile]))
+      }
+      // Packs node_modules as the install left it, under the key it ran from and the one
+      // its lockfile now gives, without pnpm's store (hard links the snapshot would
+      // copy: +210 MB for @nuxt/ui) and caches. The starter's store stays in place.
+      async function keepInstall(vm: VivariInstance, before: string) {
+        const [packageJson, lockfile] = await Promise.all(['package.json', LOCKFILE].map(p => vm.fs.readFile(`${APP_DIR}/${p}`, 'utf-8') as Promise<string>))
+        const t0 = performance.now()
+        // Transferred from Vivari's worker, so on an ArrayBuffer of its own.
+        const bytes = await vm.snapshot(`${APP_DIR}/node_modules`, { exclude: ['.pnpm-store', '.pnpm-cache', '.cache', '.vite'] }) as Uint8Array<ArrayBuffer>
+        const packed = performance.now() - t0
+        await saveInstall([...new Set([await installKey(packageJson, lockfile), before])], bytes, lockfile!)
+        console.info(`[installs] kept node_modules: ${(bytes.byteLength / 1048576).toFixed(1)} MB, packed in ${Math.round(packed)} ms, written in ${Math.round(performance.now() - t0 - packed)} ms`)
+      }
 
       phase.value = 'booting'
       // Download the snapshot while the kernel boots: they do not depend on each other.
@@ -300,6 +324,7 @@ export function usePlayground() {
       const fetchSnapshot = (cache: RequestCache) => fetch(`/snapshots/${snapName}.vvsnap`, { cache }).then(async (r) => {
         // A 4xx comes back the same every time, so it is not retried (see below).
         if (!r.ok || !r.body) throw Object.assign(new Error(`snapshot ${snapName}: HTTP ${r.status}`), { final: r.status < 500 })
+        snapshotTag = r.headers.get('etag') ?? ''
         // Content-Length is the size on the wire, so it is only a total when not encoded.
         const length = Number(r.headers.get('content-length'))
         const total = length && !r.headers.get('content-encoding') ? length : undefined
@@ -428,6 +453,28 @@ export function usePlayground() {
           await vivari.fs.writeFile(`${APP_DIR}/${path}`, toBytes(contents))
         }
       }
+      // node_modules is the starter's: a draft or a share link whose package.json asks
+      // for other packages gets them before nuxt dev needs them, from this browser's last
+      // install of the same project when it kept one, or else from `pnpm install`.
+      const wanted = dependencies(seed['package.json'])
+      let install = !!wanted && wanted !== dependencies(original['package.json'])
+      const keyBefore = install && snapshotTag && canKeepInstalls() ? await installKey(seed['package.json'], seed[LOCKFILE]) : ''
+      const cached = keyBefore ? await loadInstall(keyBefore).catch(() => undefined) : undefined
+      if (cached) {
+        phase.value = 'installing'
+        const t0 = performance.now()
+        const size = cached.bytes.byteLength
+        try {
+          await vivari.restore(cached.bytes, { mountPoint: `${APP_DIR}/node_modules` })
+          seed[LOCKFILE] = cached.lockfile
+          await vivari.fs.writeFile(`${APP_DIR}/${LOCKFILE}`, cached.lockfile)
+          install = false
+          installRestored.value = `${(size / 1048576).toFixed(1)} MB in ${Math.round(performance.now() - t0)} ms`
+          mark('install')
+        } catch (e) {
+          console.warn('[installs] not restored, installing instead', e)
+        }
+      }
       // The editor opens on the text it held, so what was not saved is unsaved again.
       const editor = { ...seed }
       for (const [path, text] of Object.entries(draft?.unsaved ?? {})) if (path in seed) editor[path] = text
@@ -487,15 +534,22 @@ export function usePlayground() {
         watchPreview(iframe)
       })
       const term = await terminal
-      // node_modules is the starter's: a draft or a share link whose package.json
-      // asks for other packages gets them installed before nuxt dev needs them.
-      const wanted = dependencies(seed['package.json'])
-      if (wanted && wanted !== dependencies(original['package.json'])) {
+      if (installRestored.value) term.write(`\x1B[2mnode_modules: restored from this browser's last install of this project (${installRestored.value})\x1B[0m\r\n`)
+      if (install) {
         phase.value = 'installing'
         await linked
-        await installPackages(vivari, term)
+        const code = await installPackages(vivari, term)
         mark('install')
         phase.value = 'starting'
+        // Kept once the app has rendered, so packing it does not slow nuxt dev's start.
+        if (code === 0 && keyBefore) {
+          const vm = vivari
+          const stop = watch(phase, (now) => {
+            if (now !== 'ready') return
+            stop()
+            keepInstall(vm, keyBefore).catch(e => console.warn('[installs] not kept', e))
+          })
+        }
       }
       await openShell(vivari, term, `nuxt dev --port ${PORT}`)
       mark('spawn')
@@ -517,8 +571,9 @@ export function usePlayground() {
       term.write(chunk.replace(/\r?\n/g, '\r\n'))
       logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
     }
-    await proc.exit
+    const code = await proc.exit
     term.write('\r\n')
+    return code
   }
 
   // Vivari's interactive `sh`, on a TTY sized to the terminal: it edits the line,
@@ -806,6 +861,8 @@ export function usePlayground() {
     clearTimeout(draftTimer)
     await draftWrites
     await deleteDraft(draftKey).catch(() => {})
+    // Also the escape from a kept install that went wrong: the next one installs again.
+    await clearInstalls().catch(() => {})
     location.reload()
   }
 
@@ -886,5 +943,5 @@ export function usePlayground() {
     }
   }
 
-  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

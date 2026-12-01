@@ -2,7 +2,7 @@
 import { STARTERS, type StarterId } from '#shared/starters'
 import { FORGES, importName } from '#shared/imports'
 
-const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -188,7 +188,7 @@ const steps = computed(() => {
   const started = phase.value !== 'idle'
   // Only a project whose package.json differs from the starter's has this step.
   const install = t.install || phase.value === 'installing'
-    ? [{ label: 'Install your packages', detail: (!t.install && lastLine.value) || 'pnpm install, for what package.json adds to the starter', state: state(t.install, t.restore), took: span(t.restore, t.install) }]
+    ? [{ label: 'Install your packages', detail: installRestored.value ? `Restored from this browser's last install (${installRestored.value})` : (!t.install && lastLine.value) || 'pnpm install, for what package.json adds to the starter', state: state(t.install, t.restore), took: span(t.restore, t.install) }]
     : []
   // Only a page that imports a repository has this step, alongside the runtime's start.
   const importStep = source

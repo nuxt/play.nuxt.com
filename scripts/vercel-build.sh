@@ -33,14 +33,22 @@ else
   fi
   export PATH="$HOME/.cargo/bin:$PATH"
   rustup target add wasm32-unknown-unknown
-  command -v wasm-pack >/dev/null || curl -sSfL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh -s -- -f
   rm -rf "$cache" && mkdir -p "$cache"
+  # What `wasm-pack build --target nodejs --out-dir pkg-node` does, without wasm-pack:
+  # it downloads itself, wasm-bindgen and wasm-opt from GitHub's release assets, which
+  # Vercel's build machines fail to fetch ("curl: (22) ... error: 618"). wasm-bindgen's
+  # CLI comes from crates.io instead, at the version each crate's lockfile pins, and
+  # wasm-opt is left out: these builds only run the snapshot script, in Node.
   for crate in $crates; do
-    wasm-pack build ".vivari/packages/$crate" --target nodejs --out-dir pkg-node
-    # wasm-pack emits CommonJS without a "type", and Vivari's root package is
-    # "type": "module" (Vivari's AGENTS.md, "build the Wasm").
-    node -e "const f=require('fs'),p='.vivari/packages/$crate/pkg-node/package.json',j=JSON.parse(f.readFileSync(p));j.type='commonjs';f.writeFileSync(p,JSON.stringify(j,null,2))"
-    cp -R ".vivari/packages/$crate/pkg-node" "$cache/$crate"
+    dir=".vivari/packages/$crate"
+    version=$(grep -A1 '^name = "wasm-bindgen"$' "$dir/Cargo.lock" | sed -n 's/^version = "\(.*\)"$/\1/p')
+    [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $version" ] || cargo install wasm-bindgen-cli --version "$version" --locked
+    cargo build --manifest-path "$dir/Cargo.toml" --release --target wasm32-unknown-unknown
+    lib=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$dir/Cargo.toml" | head -1 | tr - _)
+    wasm-bindgen --target nodejs --out-dir "$dir/pkg-node" "$dir/target/wasm32-unknown-unknown/release/$lib.wasm"
+    # CommonJS, and Vivari's root package is "type": "module" (Vivari's AGENTS.md, "build the Wasm").
+    echo '{ "type": "commonjs" }' > "$dir/pkg-node/package.json"
+    cp -R "$dir/pkg-node" "$cache/$crate"
   done
   touch "$cache/done"
 fi

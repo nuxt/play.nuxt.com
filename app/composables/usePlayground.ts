@@ -409,7 +409,10 @@ export function usePlayground() {
       // CORS headers: @nuxt/fonts (in @nuxt/ui) reaches them through unifont's proxy,
       // which it only picks by itself in a browser tab or a WebContainer. Nuxt reads
       // ~/.nuxtrc under the project's own config, which can still set fonts.apiBase.
-      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\n')
+      // @nuxt/image's default provider, IPX, needs sharp, which cannot run in the VM
+      // (its libc detection, stdio fds and worker_threads all fail there): `none` gives
+      // <NuxtImg> the original URLs, which the preview Service Worker loads from any host.
+      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\nimage.provider=none\n')
       // Not awaited: nothing before the first pnpm command needs it.
       const linked = vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
         if (await linker.exit) console.error('[pnpm store]', await linker.output.text())

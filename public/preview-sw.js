@@ -2,11 +2,12 @@
 // with three changes.
 //
 // A page in a preview that navigates a frame to a root path, such as Nuxt DevTools'
-// panel at /__devtools/, reached the playground's own server: the SDK routes a
-// root-path request into the VM by the preview that made it, but lets every
-// navigation outside /preview/<port>/ go to the network. The panel then showed the
-// playground inside itself. Such a navigation is now redirected to the same path
-// under the preview it came from, which the referrer names.
+// panel at /__devtools/, or the preview frame reloading itself at the bare path its
+// router shows, reached the playground's own server: the SDK routes a root-path
+// request into the VM by the preview that made it, but lets every navigation outside
+// /preview/<port>/ go to the network. The frame then showed the playground inside
+// itself. Such a navigation is now redirected to the same path under the preview
+// (see intoPreview).
 //
 // And a preview popped out into its own tab. When nuxt dev stops,
 // Vite's client reloads that tab, and the kernel answers with a plain-text "No
@@ -95,10 +96,14 @@ self.addEventListener('message', (event) => {
 })
 const COLOR_MODE = 'playground-color-mode'
 
+// The page also marks its tab as a preview's, for the playground's boot guard in
+// nuxt.config.ts: the app's router rewrites the tab's URL to the bare path, so a
+// reload of the tab asks for the playground's page, which then goes back into the preview.
 async function withColorModeSync(response, request) {
-  if (!new URL(request.url).pathname.startsWith('/preview/') || !response.headers.get('Content-Type')?.includes('text/html')) return response
+  const port = new URL(request.url).pathname.match(/^\/preview\/(\d+)(?:\/|$)/)?.[1]
+  if (!port || !response.headers.get('Content-Type')?.includes('text/html')) return response
   const html = await response.text()
-  const script = `<script>(${colorModeSync})(${JSON.stringify(COLOR_MODE)})</script>`
+  const script = `<script>sessionStorage.setItem('play-preview-tab', '${port}');(${colorModeSync})(${JSON.stringify(COLOR_MODE)})</script>`
   const headers = new Headers(response.headers)
   headers.delete('Content-Length')
   return new Response(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : script + html, { status: response.status, statusText: response.statusText, headers })
@@ -131,12 +136,23 @@ function colorModeSync(type) {
 }
 
 // Where a navigation from a preview page to a path outside any preview belongs.
+//
+// The referrer alone misses most of them. A preview's app is served with the prefix
+// stripped, and its router then rewrites the frame's URL to the bare path (/preview/3000/d
+// becomes /d). A reload of that document, such as Vite's or nuxt dev's location.reload()
+// when the server restarts, asks for /d with a referrer that names no preview, and the
+// frame loaded the playground inside itself. The playground frames no page of its own
+// besides the probe (answered above) and Vivari's bridge pages, so any other frame
+// navigation on this origin is a preview's: it goes to the preview the referrer names,
+// else to the playground's one (PORT in app/composables/usePlayground.ts).
+const PREVIEW_PORT = 3000
 function intoPreview(request) {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin || url.pathname.includes('/preview/')) return null
-  let from
-  try { from = new URL(request.referrer) } catch { return null }
-  const port = from.origin === self.location.origin && from.pathname.match(/^\/preview\/(\d+)\//)?.[1]
+  let from = null
+  try { from = new URL(request.referrer) } catch { /* no referrer */ }
+  let port = from?.origin === self.location.origin && from.pathname.match(/^\/preview\/(\d+)\//)?.[1]
+  if (!port && (request.destination === 'iframe' || request.destination === 'frame') && !/^\/__vv-(bridge|preview-boot)(\.html)?$/.test(url.pathname)) port = PREVIEW_PORT
   return port ? `/preview/${port}${url.pathname}${url.search}` : null
 }
 

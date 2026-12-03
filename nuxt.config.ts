@@ -13,7 +13,36 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   compatibilityDate: '2026-11-01',
   app: {
-    head: { htmlAttrs: { lang: 'en' } }
+    head: {
+      htmlAttrs: { lang: 'en' },
+      // The playground never runs where a preview's page belongs: in a frame of its own
+      // origin, or in a tab popped out of the preview, which the preview's pages mark
+      // (public/preview-sw.js). The app's router shows the bare path there, so a reload
+      // or a link leaves /preview/3000/ and would boot a second VM. It goes into the
+      // preview instead, or, when it is already there (no Service Worker answered),
+      // stops and says so. It takes the preview's URL before it reloads: Vivari's
+      // Service Worker sends a request started by a page outside /preview/ to that
+      // page as the kernel's, and this one has none. In a marked tab, a URL typed or
+      // opened from a bookmark (no referrer) is the playground's own, and clears the
+      // mark. A cross-origin embedder can't be read, so the playground still runs there.
+      script: [{
+        tagPriority: 'critical',
+        innerHTML: `(() => {
+  let nested = false, fromHere = false
+  try { nested = window !== window.top && window.parent.location.origin === location.origin } catch {}
+  try { fromHere = new URL(document.referrer).origin === location.origin } catch {}
+  const port = sessionStorage.getItem('play-preview-tab')
+  const tab = !nested && port && (performance.getEntriesByType('navigation')[0]?.type !== 'navigate' || fromHere)
+  if (!nested && !tab) return sessionStorage.removeItem('play-preview-tab')
+  window.stop()
+  if (!location.pathname.startsWith('/preview/')) {
+    history.replaceState(null, '', '/preview/' + (tab ? port : 3000) + location.pathname + location.search + location.hash)
+    return location.reload()
+  }
+  document.documentElement.innerHTML = '<body style="font:14px system-ui;padding:2rem;color:#666">This preview could not load. Reload the playground.</body>'
+})()`
+      }]
+    }
   },
   // The preview is on this origin, so an app with @nuxtjs/color-mode shares this
   // localStorage: under the module's default key, this toggle would set its mode too.

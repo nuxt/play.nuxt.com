@@ -138,8 +138,21 @@ const VM_ENV = {
   // pnpm 11 fails an install whose dependencies have build scripts it did not run
   // (vue-demi's, under @nuxt/ui, @nuxt/content and @nuxt/image) after installing
   // everything; this makes that the warning pnpm 10 printed.
-  pnpm_config_strict_dep_builds: 'false'
+  pnpm_config_strict_dep_builds: 'false',
+  // PNPMFILE below, for every pnpm the VM runs.
+  pnpm_config_global_pnpmfile: '/home/user/.config/pnpm/pnpmfile.cjs'
 }
+
+// pnpm 11 skips @img/sharp-wasm32, sharp's wasm32 build, on linux/wasm32: it reaches
+// it through @img/sharp-webcontainers-wasm32, installed, and @img/sharp-freebsd-wasm32,
+// skipped for its os, and skips it for both. Without it sharp does not load and
+// @nuxt/image's IPX answers 500 for every image. sharp without the freebsd one reaches
+// it only through the other. pnpm 12 installs it; the VM's pnpm is 11.
+const PNPMFILE = `module.exports = { hooks: { readPackage (pkg) {
+  if (pkg.name === 'sharp' && pkg.optionalDependencies) delete pkg.optionalDependencies['@img/sharp-freebsd-wasm32']
+  return pkg
+} } }
+`
 
 // Links the pnpm store's files back to their twins in node_modules/.pnpm: the
 // snapshot has no hard links, so it carries only the list (see
@@ -409,10 +422,9 @@ export function usePlayground() {
       // CORS headers: @nuxt/fonts (in @nuxt/ui) reaches them through unifont's proxy,
       // which it only picks by itself in a browser tab or a WebContainer. Nuxt reads
       // ~/.nuxtrc under the project's own config, which can still set fonts.apiBase.
-      // @nuxt/image's default provider, IPX, needs sharp, which cannot run in the VM
-      // (its libc detection, stdio fds and worker_threads all fail there): `none` gives
-      // <NuxtImg> the original URLs, which the preview Service Worker loads from any host.
-      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\nimage.provider=none\n')
+      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\n')
+      await vivari.fs.mkdir('/home/user/.config/pnpm', { recursive: true })
+      await vivari.fs.writeFile(VM_ENV.pnpm_config_global_pnpmfile, PNPMFILE)
       // Not awaited: nothing before the first pnpm command needs it.
       const linked = vivari.spawn('node', ['-e', LINKER]).then(async (linker) => {
         if (await linker.exit) console.error('[pnpm store]', await linker.output.text())

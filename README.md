@@ -182,8 +182,8 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Setup
 
-`@vivari/core` is the npm release 1.3.6 plus nine fixes and one option that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof-owner.tgz`. `fs.writeFileSync(fd, string)`,
+`@vivari/core` is the npm release 1.3.6 plus twelve fixes and one option that are not upstream yet,
+vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof-owner-sharp.tgz`. `fs.writeFileSync(fd, string)`,
 which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
 named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
 `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
@@ -211,9 +211,20 @@ so nuxt-auth-utils' `setUserSession()` lasted one response and atidone's `/todos
 with the browser's class still passes `instanceof Request`, as Nitro 3's dev server needs:
 env-runner's proxy (httpxy) reads the URL off a `Request`
 and otherwise parses the object itself, so every page of the v5 starter answered "Cannot GET
-/" ("Failed to construct 'URL': Invalid URL"). Those six are applied to the built `process-worker`, which was renamed
-with the `kernel-worker` and the debugger that load it (`-ow3fpinq`) because `/assets/**` is
-served immutable. The option is `Vivari.boot({ depCache: false })`, which the playground
+/" ("Failed to construct 'URL': Invalid URL"). And sharp's wasm32 build runs, so
+@nuxt/image's IPX resizes and converts images: `process.report.getReport()` exists, its
+header naming glibc 2.35, where detect-libc reads the C library (sharp looked for a binary
+named `linuxnull-wasm32`); `fs.fstatSync()` on fds 0-2 reports a terminal or a pipe and
+`fs.writeSync(1|2)` writes to stdout and stderr instead of `EBADF`, which stopped
+Emscripten's runtime before it initialized; and `crypto.randomFillSync()` fills a view on
+a `SharedArrayBuffer`, as Node's does, which Emscripten does on its shared pthread memory
+(resvg panicked on every SVG). Those nine are applied to the built `process-worker`, which
+was renamed with the `kernel-worker` and the debugger that load it (`-5tvJ-bhO`) because
+`/assets/**` is served immutable. The VM's pnpm 11 also skips `@img/sharp-wasm32` on
+linux/wasm32 (pnpm 12 does not): the playground gives every pnpm it runs a global pnpmfile
+(`~/.config/pnpm/pnpmfile.cjs`, through `pnpm_config_global_pnpmfile`) whose `readPackage`
+drops `@img/sharp-freebsd-wasm32` from sharp's optional dependencies, the second path to it
+that made pnpm skip it. The option is `Vivari.boot({ depCache: false })`, which the playground
 passes: Vivari's dependency cache packed `node_modules` into OPFS `vv-depcache/` after each
 install with a new lockfile (591 MB with `@nuxt/ui`, pnpm's store and caches included) and
 read it back only when `node_modules` is missing, which the starter snapshot never leaves it;
@@ -316,9 +327,6 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
 - Nuxt asks "Do you want to install @nuxt/image package?" when a page uses `<NuxtImg>`
   without the module (after Uninstall, say). Consola's prompt fails in Vivari's TTY
   (`dest.on is not a function`) and `nuxt dev` stops; run it again from the terminal.
-- @nuxt/image's default IPX provider does not run in Vivari: `/_ipx/…` answers 500,
-  "ipxFSStorage requires the `node:fs/promises` builtin". `<NuxtImg>` renders, but
-  the image needs another provider.
 
 - `@vivari/core` 1.3.6 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at

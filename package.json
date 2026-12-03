@@ -15,7 +15,7 @@
     "@iconify-json/lucide": "^1.2.156",
     "@iconify-json/simple-icons": "^1.2.103",
     "@nuxt/ui": "^4.13.0",
-    "@vivari/core": "file:./vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof-owner.tgz",
+    "@vivari/core": "file:./vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof-owner-sharp.tgz",
     "@volar/language-server": "2.4.30",
     "@vue/language-core": "3.3.14",
     "@vue/language-service": "3.3.14",

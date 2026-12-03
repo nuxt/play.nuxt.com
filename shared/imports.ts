@@ -7,7 +7,8 @@
 //   /<forge>/<owner>/<repo>/tree/<ref>[/<dir>] a branch, tag or commit, as GitHub's
 //                                             web URLs have it (GitLab's -/tree/<ref>,
 //                                             Codeberg's src/branch/<ref> and
-//                                             Bitbucket's src/<ref> work too)
+//                                             Bitbucket's src/<ref> work too; a blob
+//                                             URL imports its file's directory)
 //   ?ref=<ref>                                a ref with a slash in it, over the path's
 //
 // <forge> is a name below or its host, so a web URL opens with its https:// replaced by
@@ -15,10 +16,10 @@
 // URL: /gitlab/group/subgroup/project/-/tree/main/playground.
 
 export const FORGES = {
-  github: { label: 'GitHub', host: 'github.com' },
-  gitlab: { label: 'GitLab', host: 'gitlab.com' },
-  codeberg: { label: 'Codeberg', host: 'codeberg.org' },
-  bitbucket: { label: 'Bitbucket', host: 'bitbucket.org' }
+  github: { label: 'GitHub', host: 'github.com', icon: 'i-simple-icons-github' },
+  gitlab: { label: 'GitLab', host: 'gitlab.com', icon: 'i-simple-icons-gitlab' },
+  codeberg: { label: 'Codeberg', host: 'codeberg.org', icon: 'i-simple-icons-codeberg' },
+  bitbucket: { label: 'Bitbucket', host: 'bitbucket.org', icon: 'i-simple-icons-bitbucket' }
 } as const
 export type ForgeName = keyof typeof FORGES
 
@@ -65,9 +66,26 @@ export function parseImport(pathname: string, ref?: string | null): ImportSource
   if (['tree', 'blob', 'src'].includes(rest[0]!) && rest.length > 1) {
     const kind = forge === 'codeberg' && ['branch', 'tag', 'commit'].includes(rest[1]!) ? 1 : 0
     at = rest[1 + kind]
-    rest = rest.slice(2 + kind)
+    // A blob URL is a file's: its directory is imported.
+    rest = rest.slice(2 + kind, rest[0] === 'blob' ? -1 : undefined)
   }
   return { forge, owner, name, dir: rest.join('/'), ref: ref || at || undefined }
+}
+
+/**
+ * The import a pasted URL names: a forge's web URL, with or without https://, such as
+ * github.com/nuxt/nuxt/tree/main/playground, or a playground import URL.
+ */
+export function parseImportUrl(input: string): ImportSource | undefined {
+  const text = input.trim()
+  let url: URL
+  try {
+    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+  } catch {
+    return undefined
+  }
+  const ref = url.searchParams.get('ref')
+  return parseImport(`/${url.hostname.replace(/^www\./, '')}${url.pathname}`, ref) ?? parseImport(url.pathname, ref)
 }
 
 /** The playground path of an import, with its ref in ?ref= when it has one. */

@@ -3,7 +3,7 @@ import { STARTERS, type StarterId } from '#shared/starters'
 import { FORGES, importName } from '#shared/imports'
 import { usePreviewColorMode } from './colormode'
 
-const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 useSeoMeta({
@@ -95,6 +95,9 @@ async function share() {
 const onShareLink = location.hash.startsWith('#files=') || !!source
 const resetOpen = ref(false)
 const resetting = ref(false)
+// Importing a repository leaves this page, whose draft keeps its changes.
+const importOpen = ref(false)
+const here = location.hash.startsWith('#files=') ? 'this shared project' : source ? importName(source) : `the ${STARTERS[starter].label} starter`
 function confirmReset() {
   resetting.value = true
   void reset()
@@ -139,7 +142,8 @@ onMounted(() => {
 const switchingTo = ref<StarterId | null>(null)
 const switching = ref<'carry' | 'starter' | null>(null)
 function pickStarter(id: StarterId) {
-  if (id === starter) return
+  // On an import, either starter leaves it for the starter's page.
+  if (id === starter && !source) return
   if (differsFromStarter()) switchingTo.value = id
   else void switchStarter(id, false)
 }
@@ -147,7 +151,19 @@ function confirmSwitch(carry: boolean) {
   switching.value = carry ? 'carry' : 'starter'
   void switchStarter(switchingTo.value!, carry)
 }
-const starterItems = computed(() => (Object.keys(STARTERS) as StarterId[]).map(id => ({ label: STARTERS[id].label, value: id, description: versions[id] })))
+// The menu by the title: the starters, then the repository this page imports, if any,
+// and Import from URL, which opens its dialog. It shows the import on an import's page.
+const menuValue = source ? 'import' : starter
+const starterItems = computed(() => [
+  ...(Object.keys(STARTERS) as StarterId[]).map(id => ({ label: STARTERS[id].label, value: id, description: versions[id], icon: 'i-simple-icons-nuxt' })),
+  { type: 'separator' as const },
+  ...source ? [{ label: importName(source), value: 'import', description: `${FORGES[source.forge].label}${source.ref ? ` at ${source.ref.slice(0, 12)}` : ''}, on ${STARTERS[starter].label}`, icon: FORGES[source.forge].icon }] : [],
+  { label: 'Import from URL…', value: 'import-url', description: 'Paste a public repository’s link', icon: 'i-lucide-import' }
+])
+function pickMenu(value?: string) {
+  if (value === 'import-url') importOpen.value = true
+  else if (value && value in STARTERS) pickStarter(value as StarterId)
+}
 
 const phaseLabel: Record<string, string> = {
   idle: 'Waiting…', booting: 'Booting VM…', downloading: 'Downloading starter…', restoring: 'Restoring starter…', installing: 'Installing packages…',
@@ -301,14 +317,20 @@ function onTerminalResizeKey(e: KeyboardEvent) {
               <NuxtLogo class="h-5 w-auto" />
             </a>
             <h1 class="sr-only">Nuxt Playground</h1>
-            <!-- Its value stays the page's starter: picking another loads the page again.
+            <!-- Its value stays the page's starter or import: picking another loads the page again.
                  It and the badge sit a few px below the navbar's center, in line with the wordmark. -->
             <USelect
-              :model-value="starter" :items="starterItems" size="xs" color="neutral" variant="subtle"
-              :content="{ align: 'start' }" :ui="{ content: 'min-w-56', base: 'py-0.5 max-sm:pe-2', trailing: 'max-sm:hidden' }" class="mt-[5px]" aria-label="Nuxt version" data-testid="starter"
-              @update:model-value="pickStarter"
+              :model-value="menuValue" :items="starterItems" size="xs" color="neutral" variant="subtle"
+              :content="{ align: 'start' }" :ui="{ content: 'min-w-64', base: 'py-0.5 max-sm:pe-2', trailing: 'max-sm:hidden' }" class="mt-[5px] min-w-0" aria-label="Nuxt version or import" data-testid="starter"
+              @update:model-value="pickMenu"
             >
-              v{{ STARTERS[starter].major }}
+              <span v-if="source" class="flex items-center gap-1.5 min-w-0" :title="`${importName(source)} on ${FORGES[source.forge].label}, on ${STARTERS[starter].label}`">
+                <UIcon :name="FORGES[source.forge].icon" class="size-3.5 shrink-0" />
+                <!-- On a phone the repository's name alone, so the version stays in view. -->
+                <span class="truncate max-w-24 sm:max-w-48"><span class="max-sm:hidden">{{ source.owner }}/</span>{{ source.name }}</span>
+                <span class="shrink-0 text-muted">v{{ STARTERS[starter].major }}</span>
+              </span>
+              <template v-else>v{{ STARTERS[starter].major }}</template>
             </USelect>
             <UBadge
               variant="subtle" :color="phaseBadge.color" :icon="phaseBadge.icon" :ui="phaseBadge.ui" class="mt-1 max-sm:hidden" data-testid="phase"
@@ -467,6 +489,8 @@ function onTerminalResizeKey(e: KeyboardEvent) {
       </UDashboardPanel>
     </UDashboardGroup>
 
+    <ImportDialog v-model:open="importOpen" :changed="changed" :here="here" :leave="leave" />
+
     <UModal
       v-model:open="resetOpen" title="Reset the Playground?"
       :description="onShareLink ? 'Your changes to this shared project are deleted from this browser, and the page reloads on the project as it was shared.' : `Your changes are deleted from this browser, and the page reloads on the ${STARTERS[starter].label} starter.`"
@@ -479,8 +503,8 @@ function onTerminalResizeKey(e: KeyboardEvent) {
     </UModal>
 
     <UModal
-      :open="!!switchingTo" :title="`Switch to ${switchingTo && STARTERS[switchingTo].label}?`"
-      :description="`${onShareLink ? 'This shared project' : 'Your project'} stays saved for ${STARTERS[starter].label} in this browser. Bring it along to ${switchingTo && STARTERS[switchingTo].label}, with the packages you added, or open the ${switchingTo && STARTERS[switchingTo].label} starter.`"
+      :open="!!switchingTo" :title="source ? `Leave ${importName(source)}?` : `Switch to ${switchingTo && STARTERS[switchingTo].label}?`"
+      :description="`${source ? 'This import, with your changes, stays saved in this browser.' : `${onShareLink ? 'This shared project' : 'Your project'} stays saved for ${STARTERS[starter].label} in this browser.`} Bring it along to ${switchingTo && STARTERS[switchingTo].label}, with the packages you added, or open the ${switchingTo && STARTERS[switchingTo].label} starter.`"
       :ui="{ footer: 'justify-end' }" @update:open="open => { if (!open && !switching) switchingTo = null }"
     >
       <template #footer>

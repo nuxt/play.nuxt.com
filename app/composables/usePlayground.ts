@@ -887,6 +887,11 @@ export function usePlayground() {
       }
       if (Object.keys(diff).length) url.hash = `files=${await encodeFiles(diff)}`
     }
+    await leave(url)
+  }
+
+  /** Loads another URL once this project's draft holds the last edits. */
+  async function leave(url: string | URL) {
     // The last edits' draft now, not 400 ms after them, and written before leaving.
     scheduleDraft(0)
     await new Promise(resolve => setTimeout(resolve))
@@ -982,5 +987,5 @@ export function usePlayground() {
     }
   }
 
-  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

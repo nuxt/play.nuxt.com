@@ -2,6 +2,7 @@
 import { STARTERS, type StarterId } from '#shared/starters'
 import { FORGES, importName } from '#shared/imports'
 import { usePreviewColorMode } from './colormode'
+import type { ToastProps } from '@nuxt/ui'
 
 const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
@@ -107,17 +108,17 @@ const ago = (at: number) => {
   const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
   return minutes < 1 ? 'moments ago' : minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day')
 }
-// What an import brought, and what the playground changed to run it.
+// What an import brought, in one line; Details lists what the playground changed to
+// run it and what it left out.
+const importDetailsOpen = ref(false)
 watch(imported, (project) => {
   if (!project) return
-  const left = project.skipped.length ? ` ${project.skipped.length} left out: ${project.skipped.map(s => `${s.path} (${s.reason})`).join(', ')}.` : ''
-  toast.add({
-    title: `Imported ${project.name}`,
-    description: `${project.files} files from ${project.forge} at ${project.sha.slice(0, 7)}.${project.notes.length ? ` ${project.notes.join('; ')}.` : ''}${left}`,
-    icon: 'i-lucide-git-branch',
-    duration: 10000,
-    actions: [{ label: `Open on ${project.forge}`, color: 'neutral', variant: 'outline', to: project.url, target: '_blank' }]
-  })
+  const counts = [`${project.files} files from ${project.forge} at ${project.sha.slice(0, 7)}`]
+  if (project.notes.length) counts.push(`${project.notes.length} changed`)
+  if (project.skipped.length) counts.push(`${project.skipped.length} left out`)
+  const actions: ToastProps['actions'] = [{ label: `Open on ${project.forge}`, color: 'neutral', variant: 'outline', to: project.url, target: '_blank' }]
+  if (counts.length > 1) actions.unshift({ label: 'Details', color: 'neutral', variant: 'outline', onClick: () => { importDetailsOpen.value = true } })
+  toast.add({ title: `Imported ${project.name}`, description: counts.join(' · '), icon: 'i-lucide-git-branch', duration: 10000, actions })
 })
 watch(restored, (draft) => {
   if (!draft) return
@@ -152,7 +153,8 @@ function confirmSwitch(carry: boolean) {
   void switchStarter(switchingTo.value!, carry)
 }
 // The menu by the title: the starters, then the repository this page imports, if any,
-// and Import from URL, which opens its dialog. It shows the import on an import's page.
+// and Import from URL, which opens its dialog. It shows the import on an import's page,
+// whose item opens the import's details.
 const menuValue = source ? 'import' : starter
 const starterItems = computed(() => [
   ...(Object.keys(STARTERS) as StarterId[]).map(id => ({ label: STARTERS[id].label, value: id, description: versions[id], icon: 'i-simple-icons-nuxt' })),
@@ -162,6 +164,7 @@ const starterItems = computed(() => [
 ])
 function pickMenu(value?: string) {
   if (value === 'import-url') importOpen.value = true
+  else if (value === 'import' && imported.value) importDetailsOpen.value = true
   else if (value && value in STARTERS) pickStarter(value as StarterId)
 }
 
@@ -490,6 +493,30 @@ function onTerminalResizeKey(e: KeyboardEvent) {
     </UDashboardGroup>
 
     <ImportDialog v-model:open="importOpen" :changed="changed" :here="here" :leave="leave" />
+
+    <UModal
+      v-if="imported" v-model:open="importDetailsOpen" :title="`Imported ${imported.name}`"
+      :description="`${imported.files} files from ${imported.forge} at ${imported.sha.slice(0, 7)}.`"
+    >
+      <template #body>
+        <div class="flex flex-col gap-4 text-sm" data-testid="import-details">
+          <section v-if="imported.notes.length">
+            <h3 class="font-medium text-highlighted mb-1">Changed to run here</h3>
+            <ul class="list-disc ps-5 text-muted">
+              <li v-for="note in imported.notes" :key="note">{{ note }}</li>
+            </ul>
+          </section>
+          <section v-if="imported.skipped.length">
+            <h3 class="font-medium text-highlighted mb-1">Left out</h3>
+            <ul class="max-h-72 overflow-y-auto">
+              <li v-for="file in imported.skipped" :key="file.path" class="flex justify-between gap-4 py-0.5">
+                <code class="truncate">{{ file.path }}</code><span class="text-muted shrink-0">{{ file.reason }}</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </template>
+    </UModal>
 
     <UModal
       v-model:open="resetOpen" title="Reset the Playground?"

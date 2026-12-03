@@ -100,14 +100,18 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   files come from `raw.githubusercontent.com`, outside the API's limit), which without a
   token is 60 an hour for the deployment: `NUXT_GITHUB_TOKEN` (no scopes) raises it to
   5,000, and a used-up limit says until when. It leaves out `node_modules`, build output
-  and lockfiles, files over 1 MB (binary over 256 kB), and refuses over 500 files or 3 MB,
+  and lockfiles, and files over 1 MB, and refuses over 2,000 files or 15 MB (refused from the
+  tree's sizes before any file is read, except on GitLab, whose tree has none). The answer
+  is streamed, which Vercel's 4.5 MB cap on a response leaves alone, and its CDN caches a
+  streamed answer up to 20 MB. It also refuses
   a private or missing repository, ref or directory, and a directory with neither
   `nuxt.config` nor a `nuxt` dependency, each with a message that says so. The starter
   is v5 when the project's `nuxt` is 5 or its nightly (the page loads again at `?nuxt=5`),
   v4 otherwise, and `nuxt`, `vue` and `vue-router` run at the starter's versions:
   `node_modules` is the starter's, and the import's `package.json` installs on load like
   a share link's. Dependencies on the repository's workspace (`workspace:`, `link:`) go,
-  `catalog:` ones install at their latest, and a toast says what was changed or left out.
+  `catalog:` ones install at their latest. A one-line toast counts what was changed or
+  left out, and its Details (or the import's item in the menu by the title) lists them.
   A module's playground that loads the module from `../src` still fails: only its
   directory is imported. Its draft is keyed by the import's path, and Share links the
   import at the commit it loaded (`?ref=<sha>`) with `#files=` of what differs from it.

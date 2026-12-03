@@ -23,12 +23,15 @@ import { STARTERS, starterFor, starterNamed } from '#shared/starters'
 // lockfiles, which pin another install's versions (the starter's lockfile stays).
 const SKIP_DIRS = new Set(['node_modules', '.nuxt', '.output', '.data', '.git', '.vercel', '.netlify', '.turbo', '.cache'])
 const SKIP_FILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb', '.DS_Store'])
-// The answer stays well under Vercel's 4.5 MB for a function's response, with
-// binary files a third larger as base64.
-const MAX_FILES = 500
-const MAX_TEXT = 1024 * 1024
-const MAX_BINARY = 256 * 1024
-const MAX_TOTAL = 3 * 1024 * 1024
+// The answer is streamed, which Vercel's 4.5 MB cap on a function's response leaves
+// alone, and stays under the 20 MB its CDN caches of a streamed one. MAX_TOTAL is the
+// answer's own size, binary files a third larger as base64, so the page holds about
+// that much in memory (a phone's included) before it writes the files to the VM.
+const MAX_FILES = 2000
+const MAX_FILE = 1024 * 1024
+const MAX_TOTAL = 15 * 1024 * 1024
+const encoder = new TextEncoder()
+const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 const SHA = /^[0-9a-f]{40}$/
 
 export interface ImportedProject {
@@ -56,7 +59,7 @@ function provider(forge: ForgeName) {
 // would bring every other forge into the server's output.
 const isError = (e: unknown, name: string) => (e as Error)?.name === name
 
-export default defineEventHandler(async (event): Promise<ImportedProject> => {
+export default defineEventHandler(async (event): Promise<ReadableStream<Uint8Array>> => {
   const query = getQuery(event)
   const source = parseImport(event.path.split('?')[0]!.replace(/^\/api\/import/, ''), typeof query.ref === 'string' ? query.ref : undefined)
   if (!source) throw createError({ statusCode: 400, statusMessage: `Not a repository path: use /api/import/<${Object.keys(FORGES).join('|')}>/<owner>/<repo>/<dir>` })
@@ -118,8 +121,8 @@ export default defineEventHandler(async (event): Promise<ImportedProject> => {
         skipped.push({ path, reason: 'lockfile' })
         return false
       }
-      if (size !== undefined && size > MAX_TEXT) {
-        skipped.push({ path, reason: `${(size / 1048576).toFixed(1)} MB, over 1 MB` })
+      if (size !== undefined && size > MAX_FILE) {
+        skipped.push({ path, reason: `${mb(size)}, over 1 MB` })
         return false
       }
       return true
@@ -128,26 +131,31 @@ export default defineEventHandler(async (event): Promise<ImportedProject> => {
       throw createError({ statusCode: 422, statusMessage: `${importName(source)} is not a Nuxt project: it has no package.json or nuxt.config at ${sha.slice(0, 7)}` })
     }
     if (wanted.length > MAX_FILES) {
-      throw createError({ statusCode: 413, statusMessage: `${importName(source)} has ${wanted.length} files, over the ${MAX_FILES} the playground imports: import one of its directories instead` })
+      throw createError({ statusCode: 413, statusMessage: `${importName(source)} has ${wanted.length} files, over the ${MAX_FILES.toLocaleString('en')} the playground imports: import one of its directories instead` })
+    }
+    // The tree's sizes (all but GitLab's give them) refuse a large import before any
+    // file is read; the answer is checked as it grows too.
+    const known = wanted.reduce((sum, { size }) => sum + (size ?? 0), 0)
+    if (known > MAX_TOTAL) {
+      throw createError({ statusCode: 413, statusMessage: `${importName(source)} has ${mb(known)} of files, over the ${MAX_TOTAL / 1048576} MB the playground imports: import one of its directories instead` })
     }
 
     const files: Record<string, string> = {}
     let total = 0
     // A few at a time: the forges' raw endpoints have limits of their own.
     const queue = [...wanted]
-    await Promise.all(Array.from({ length: 8 }, async () => {
+    await Promise.all(Array.from({ length: 16 }, async () => {
       for (let entry = queue.shift(); entry; entry = queue.shift()) {
         const full = source.dir ? `${source.dir}/${entry.path}` : entry.path
         const file = await forge.contents.getFile(repo, full, { ref: sha, metadata: false })
         const bytes = typeof file.content === 'string' ? new TextEncoder().encode(file.content) : file.content
-        const text = toText(entry.path, bytes)
-        const binary = text.startsWith('data:')
-        if (bytes.byteLength > (binary ? MAX_BINARY : MAX_TEXT)) {
-          skipped.push({ path: entry.path, reason: `${Math.round(bytes.byteLength / 1024)} kB, over ${binary ? '256 kB for a binary file' : '1 MB'}` })
+        if (bytes.byteLength > MAX_FILE) {
+          skipped.push({ path: entry.path, reason: `${mb(bytes.byteLength)}, over 1 MB` })
           continue
         }
-        total += text.length
-        if (total > MAX_TOTAL) throw createError({ statusCode: 413, statusMessage: `${importName(source)} is over the 3 MB the playground imports: import a smaller directory` })
+        const text = toText(entry.path, bytes)
+        total += encoder.encode(JSON.stringify(text)).byteLength + entry.path.length + 4
+        if (total > MAX_TOTAL) throw createError({ statusCode: 413, statusMessage: `${importName(source)} is over the ${MAX_TOTAL / 1048576} MB the playground imports: import one of its directories instead` })
         files[entry.path] = text
       }
     }))
@@ -200,7 +208,22 @@ export default defineEventHandler(async (event): Promise<ImportedProject> => {
     }
 
     setHeader(event, 'Cache-Control', 'public, max-age=3600, s-maxage=31536000, immutable')
-    return { files, skipped: skipped.sort((a, b) => a.path.localeCompare(b.path)), notes, sha, starter }
+    setHeader(event, 'Content-Type', 'application/json; charset=utf-8')
+    // The ImportedProject, one file per chunk.
+    const head = JSON.stringify({ skipped: skipped.sort((a, b) => a.path.localeCompare(b.path)), notes, sha, starter })
+    const paths = Object.keys(files).sort()
+    let next = -1
+    return new ReadableStream({
+      pull(controller) {
+        if (next === -1) controller.enqueue(encoder.encode(`${head.slice(0, -1)},"files":{`))
+        else if (next < paths.length) controller.enqueue(encoder.encode(`${next ? ',' : ''}${JSON.stringify(paths[next])}:${JSON.stringify(files[paths[next]!])}`))
+        else {
+          controller.enqueue(encoder.encode('}}'))
+          controller.close()
+        }
+        next++
+      }
+    })
   } catch (e) {
     if (isError(e, 'RateLimitedError')) {
       const at = (e as { resetAt?: Date }).resetAt

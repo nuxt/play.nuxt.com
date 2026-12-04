@@ -7,11 +7,6 @@ import type { ToastProps } from '@nuxt/ui'
 const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
-useSeoMeta({
-  title: 'Nuxt Playground',
-  description: 'Run Nuxt in your browser, edit it live, and share a link to what you built.'
-})
-
 const iframe = ref<HTMLIFrameElement | null>(null)
 const workbenchEl = ref<HTMLElement | null>(null)
 // Below lg one panel shows at a time, the preview first; from lg both sit side by side.

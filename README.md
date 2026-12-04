@@ -18,10 +18,10 @@ It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `
 To create a reproduction, send the files that differ from the starter to `POST /api/share`. A `null` value deletes a starter file:
 
 ```sh
-curl -X POST https://play-nuxt.vercel.app/api/share \
+curl -X POST https://play.nuxt.com/api/share \
   -H 'content-type: application/json' \
   -d '{ "files": { "app/app.vue": "<template><h1>Hello</h1></template>" } }'
-# { "url": "https://play-nuxt.vercel.app/#files=H4sIA…" }
+# { "url": "https://play.nuxt.com/#files=H4sIA…" }
 ```
 
 The request also takes these optional fields:

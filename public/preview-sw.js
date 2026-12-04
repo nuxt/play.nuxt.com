@@ -1,5 +1,5 @@
 // The playground's Service Worker: the SDK's (/sw.js, copied from @vivari/core),
-// with three changes.
+// with four changes.
 //
 // A page in a preview that navigates a frame to a root path, such as Nuxt DevTools'
 // panel at /__devtools/, or the preview frame reloading itself at the bare path its
@@ -25,6 +25,13 @@
 // as no policy and then refuse the frame) this worker fetches them itself: with CORS
 // when the host allows it, else through the playground's /api/proxy, and answers with
 // CORP added.
+//
+// And @nuxt/image's resizes (/_ipx/<modifiers>/<path>). IPX decodes the whole source
+// image in the VM's sharp (wasm32), whose memory then stays at its peak, in the tab
+// that also runs nuxt dev: about 16 bytes a pixel, so a 42-megapixel photo, such as
+// the portfolio template's hero images, takes 660 MB. A few of those crashed the tab
+// or failed. A source over MAX_PIXELS is answered as it is, sized by the page's CSS,
+// and so is one IPX fails on.
 const PROBE_PATH = '/__coep-credentialless'
 const CONFIG_CACHE = 'play-config'
 const CREDENTIALLESS_KEY = 'https://play.config/coep-credentialless'
@@ -56,6 +63,9 @@ self.addEventListener = (type, listener, options) => addListener(type, type !== 
       // answers it the same way in every browser.
       if (!credentialless && request.method === 'GET' && request.mode === 'no-cors' && url.origin !== self.location.origin && /^https?:$/.test(url.protocol)) {
         return event.respondWith(foreign(event))
+      }
+      if (request.method === 'GET' && request.mode !== 'navigate' && url.origin === self.location.origin && IPX.test(url.pathname)) {
+        return event.respondWith(resized(event, url))
       }
       const into = request.mode === 'navigate' && intoPreview(request)
       if (into) {
@@ -209,4 +219,54 @@ async function stopped(response) {
       'Cross-Origin-Resource-Policy': 'same-origin'
     }
   })
+}
+
+// A resize by @nuxt/image's IPX in a preview (see the top). A source on another host
+// (/_ipx/<modifiers>/https://...) goes to IPX as before. routeByClient is the SDK's,
+// outside its API: recheck it when @vivari/core changes.
+const IPX = /^\/_ipx\/[^/]+\/(?![a-z]+:)(.+)$/
+// About 64 MB in sharp, which an iPhone's tab has room for next to nuxt dev: a 2560×1440
+// image still resizes, a phone's 12-megapixel photo not.
+const MAX_PIXELS = 4e6
+async function resized(event, url) {
+  const source = new URL(`/${url.pathname.match(IPX)[1]}`, url)
+  const original = await routeByClient({ request: new Request(source, { headers: event.request.headers }), clientId: event.clientId, resultingClientId: event.resultingClientId }, source)
+  if (!original.ok || !original.headers.get('Content-Type')?.startsWith('image/')) return routeByClient(event, url)
+  const bytes = new Uint8Array(await original.arrayBuffer())
+  const asIs = () => new Response(bytes, { status: original.status, statusText: original.statusText, headers: original.headers })
+  if (pixels(bytes) > MAX_PIXELS) return asIs()
+  const response = await routeByClient(event, url)
+  return response.status >= 500 ? asIs() : response
+}
+
+// An image's width × height from its header: PNG, GIF, JPEG, WebP, and AVIF or HEIC
+// (the largest of their ispe boxes); 0 for any other.
+function pixels(b) {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  const at = (text, i) => [...text].every((c, j) => b[i + j] === c.charCodeAt(0))
+  if (b.length < 30) return 0
+  if (at('\x89PNG', 0)) return view.getUint32(16) * view.getUint32(20)
+  if (at('GIF8', 0)) return view.getUint16(6, true) * view.getUint16(8, true)
+  if (at('RIFF', 0) && at('WEBP', 8)) {
+    if (at('VP8X', 12)) return (1 + (view.getUint32(24, true) & 0xFFFFFF)) * (1 + (view.getUint32(27, true) & 0xFFFFFF))
+    if (at('VP8 ', 12)) return (view.getUint16(26, true) & 0x3FFF) * (view.getUint16(28, true) & 0x3FFF)
+    if (at('VP8L', 12)) return (1 + (((b[22] & 0x3F) << 8) | b[21])) * (1 + (((b[24] & 0xF) << 10) | (b[23] << 2) | (b[22] >> 6)))
+    return 0
+  }
+  if (b[0] === 0xFF && b[1] === 0xD8) {
+    for (let i = 2; i + 9 < b.length && b[i] === 0xFF;) {
+      const marker = b[i + 1]
+      if (marker >= 0xC0 && marker <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(marker)) return view.getUint16(i + 5) * view.getUint16(i + 7)
+      i += 2 + view.getUint16(i + 2)
+    }
+    return 0
+  }
+  if (at('ftyp', 4)) {
+    let most = 0
+    for (let i = b.indexOf(0x69); i !== -1 && i + 16 <= b.length; i = b.indexOf(0x69, i + 1)) {
+      if (at('ispe', i)) most = Math.max(most, view.getUint32(i + 8) * view.getUint32(i + 12))
+    }
+    return most
+  }
+  return 0
 }

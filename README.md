@@ -48,7 +48,10 @@ snapshot, then `nuxt dev` starts and the preview shows the app.
   Service Worker routes back to this tab's VM; `public/preview-sw.js`, which imports the SDK's
   `sw.js`, gives that tab a page that reloads itself once a stopped `nuxt dev` is back, and
   sends a frame a preview navigates to a root path, such as Nuxt DevTools' panel at
-  `/__nuxt_devtools__/client/`, to that path inside the preview), terminal (`app/terminal.ts`: xterm on Vivari's interactive
+  `/__nuxt_devtools__/client/`, to that path inside the preview, and answers an `/_ipx/` resize
+  of an image over 4 megapixels (for an iPhone's memory), or one IPX fails on, with the image as it is: sharp in the
+  VM decodes the whole image, about 16 bytes a pixel, and keeps that memory, so the portfolio
+  template's 42-megapixel hero photos crashed the tab or failed), terminal (`app/terminal.ts`: xterm on Vivari's interactive
   `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i`, `pnpm add` and `nuxt add ui` run
   the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
   deleted from the starter, gzipped into the URL hash, after `?nuxt=5` on Nuxt 5). The

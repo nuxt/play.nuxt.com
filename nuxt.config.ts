@@ -7,7 +7,7 @@ const isolation = {
 }
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui'],
+  modules: ['@nuxt/ui', '@vercel/analytics'],
   ssr: false,
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
@@ -15,6 +15,23 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'en' },
+      // With ssr: false, app.head is what the served HTML holds, so link previews and
+      // crawlers that don't run JavaScript read these. A share link's files are in the
+      // URL hash, which never reaches the server, so every page gets the same card.
+      title: 'Nuxt Playground',
+      meta: [
+        { name: 'description', content: 'Run Nuxt in your browser, edit it live, and share a link to what you built.' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:site_name', content: 'Nuxt Playground' },
+        { property: 'og:title', content: 'Nuxt Playground' },
+        { property: 'og:description', content: 'Run Nuxt in your browser, edit it live, and share a link to what you built.' },
+        { property: 'og:url', content: 'https://play.nuxt.com' },
+        { property: 'og:image', content: 'https://play.nuxt.com/og.png' },
+        { property: 'og:image:width', content: '1200' },
+        { property: 'og:image:height', content: '630' },
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:site', content: '@nuxt_js' }
+      ],
       // The playground never runs where a preview's page belongs: in a frame of its own
       // origin, or in a tab popped out of the preview, which the preview's pages mark
       // (public/preview-sw.js). The app's router shows the bare path there, so a reload

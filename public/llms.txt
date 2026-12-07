@@ -1,0 +1,42 @@
+# Nuxt Playground
+
+> Nuxt running in the browser, with an editor, a terminal and a live preview. Make a share link, a URL that opens your files on Nuxt's minimal starter, for a bug reproduction or a small demo. Nothing is stored: the files are in the URL.
+
+To give someone a reproduction, create a share link with the API or the MCP server below, then send them the URL. Opening it installs the project's packages and runs `nuxt dev` in their browser.
+
+## Create a reproduction with the API
+
+`POST https://play.nuxt.com/api/share` with a JSON body answers `{ "url": "https://play.nuxt.com/#files=…" }`:
+
+```sh
+curl -X POST https://play.nuxt.com/api/share \
+  -H 'content-type: application/json' \
+  -d '{ "files": { "app/app.vue": "<script setup lang=\"ts\">\nconst count = useState(\"count\", () => 0)\n</script>\n\n<template>\n  <button @click=\"count++\">{{ count }}</button>\n</template>\n" } }'
+```
+
+The body:
+
+- `files` (required): the files that differ from the starter. Keys are paths inside the project, such as `app/app.vue`, `app/pages/index.vue` or `server/api/hello.ts`, without a leading slash; values are the file's full text, or `null` to delete a starter file. The starter has `app/app.vue` (which renders `<NuxtWelcome />`), `nuxt.config.ts`, `package.json`, `tsconfig.json` and `public/`. To add packages or modules, send the whole `package.json` with them in `dependencies`, and `nuxt.config.ts` with them in `modules`; they install when the link opens.
+- `nuxt` (optional): `5` for the Nuxt 5 nightly starter. Without it, the link runs Nuxt 4.
+- `repo` (optional): start from a directory of a public GitHub, GitLab, Codeberg or Bitbucket repository instead of the starter, by its web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. `files` are then what differs from it, and can be left out.
+- `ref` (optional): a branch, tag or commit of `repo`.
+
+A request the API can't use answers HTTP 400 with a `message` that says which field is wrong. `GET https://play.nuxt.com/api/share` returns this contract as JSON.
+
+## Create a reproduction with MCP
+
+`https://play.nuxt.com/mcp` is a remote MCP server (Streamable HTTP, no auth). Its `create_reproduction` tool takes the same fields as the API and returns the URL. For example, in Claude Code: `claude mcp add --transport http nuxt-playground https://play.nuxt.com/mcp`.
+
+## Share links without a request
+
+A share link is `https://play.nuxt.com/#files=` followed by the base64url (no padding) of the gzipped JSON of the `files` object above, so you can build one offline. Add `?nuxt=5` before the `#` for Nuxt 5.
+
+A repository directory opens without a request too: replace `https://` in its web URL with `https://play.nuxt.com/`, as in `https://play.nuxt.com/github.com/nuxt/examples/tree/main/examples/hello-world`.
+
+## In a browser tab
+
+On a browser with [WebMCP](https://webmachinelearning.github.io/webmcp/) (`document.modelContext`), the page registers `get_status`, `read_file`, `write_files`, `open_preview`, `open_repository` and `create_share_link`, so an agent driving the tab can edit the project, check the preview and terminal, and share it.
+
+## More
+
+- [Nuxt documentation](https://nuxt.com/docs)

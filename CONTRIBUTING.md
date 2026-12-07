@@ -17,4 +17,4 @@ Open an issue with a share link that shows the problem, the browser and device y
 
 [How the playground works](./docs/internals.md) explains each part of the app, how the starter snapshots are built and cached, the deployment, and known issues.
 
-It also lists the fixes that `@vivari/core` carries in `vendor/`, and the upstream Vivari pull requests they wait on. When you add or drop one of them, update that list in the same pull request. When they all ship upstream, depend on the npm release again.
+It also lists the fixes that `patches/@vivari__core@1.5.0.patch` applies to the npm release of `@vivari/core`, and the upstream Vivari pull requests. When you add or drop a fix, update that list in the same pull request. When a Vivari release has every fix, depend on it and delete the patch.

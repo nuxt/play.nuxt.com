@@ -1,0 +1,34 @@
+diff --git a/dist/assets/process-worker-CtNkND-0.js b/dist/assets/process-worker-CtNkND-0.js
+index 8b19f1b6e2d7f651a57f3687ff85d35fc3420dc5..060233cf0c1339eb4f365aa51f9a6c51677f5ef2 100644
+--- a/dist/assets/process-worker-CtNkND-0.js
++++ b/dist/assets/process-worker-CtNkND-0.js
+@@ -2228,13 +2228,16 @@ function createFsBinding({ sys: rawSys, process }) {
+ 			}
+ 		},
+ 		writeFileUtf8(path, data, flags, mode) {
+-			const fd = sys.open(path, flags, mode);
++			// fs.writeFileSync(fd, string), as FileHandle.writeFile calls it, passes an fd:
++			// write to it, as Node does, instead of opening a file named after it.
++			const isFd = typeof path === "number";
++			const fd = isFd ? path : sys.open(path, flags, mode);
+ 			try {
+ 				const bytes = textEncoder.encode(data);
+ 				let off = 0;
+ 				while (off < bytes.length) off += sys.fdWrite(fd, bytes.subarray(off), -1);
+ 			} finally {
+-				sys.close(fd);
++				if (!isFd) sys.close(fd);
+ 			}
+ 		},
+ 		existsSync(path) {
+@@ -111693,6 +111696,10 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
+ 	Module.Module = Module;
+ 	Module.createRequire = Module.createRequire || ((from) => moduleSystem.makeRequire(path.dirname(typeof from === "string" ? from : "/")));
+ 	Module.runMain = (entry) => moduleSystem.runMain(entry);
++	// process.getBuiltinModule(id) (Node 22.3): a builtin by id, or undefined for
++	// anything else. Nitro 3 reaches node:fs and node:url through it.
++	const requireBuiltin = moduleSystem.makeRequire("/");
++	process.getBuiltinModule = (id) => (Module.isBuiltin(id) ? requireBuiltin(id) : undefined);
+ 	Module.enableCompileCache = () => ({ status: 0 });
+ 	Module.flushCompileCache = () => {};
+ 	Module.getCompileCacheDir = () => null;

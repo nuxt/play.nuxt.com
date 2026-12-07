@@ -1,6 +1,6 @@
 # How the playground works
 
-These notes are for maintainers. They cover how each part of the playground works, the snapshot build and its cache, the Vivari fixes this repository vendors and the upstream pull requests they wait on, the deployment, and known issues.
+These notes are for maintainers. They cover how each part of the playground works, the snapshot build and its cache, the Vivari patch and the upstream pull requests, the deployment, and known issues.
 
 ## Architecture
 
@@ -187,114 +187,37 @@ its traffic.
 The snapshot is served from the same machine, so downloads took ~0.4 s; over a real
 network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restore.
 
-## Vendored Vivari fixes
+## Vivari patch
 
-`@vivari/core` is the npm release 1.3.6 plus twelve fixes and one option that are not upstream yet,
-vendored as `vendor/vivari-core-1.3.6-fd-builtin-twin-tunnel-shim-libsql-request-depcache-redirect-instanceof-owner-sharp.tgz`. `fs.writeFileSync(fd, string)`,
-which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file
-named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a
-`FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the
-checkout the snapshot is built with (`patches/vivari-writefile-fd.patch`). And
-`process.getBuiltinModule(id)` (Node 22.3) exists: Nitro 3, which Nuxt 5 runs on, reaches
-`node:fs` and `node:url` through it, and without it every page of the v5 starter answered
-500 ("globalThis.process.getBuiltinModule is not a function"). And a port takes one
-server per address family, as in Node
-([#57](https://github.com/maitrungduc1410/vivari/pull/57)): Nuxt DevTools' devframe
-listens on `localhost`, then on the same port at the other loopback address, and that
-second listen failed with `EADDRINUSE`, so `nuxt dev` with DevTools on stopped at
-`DF0052`. And a pnpm bin run through its `node_modules/.bin` shim sees the `NODE_PATH` the
-shim exports, pnpm's hoisted `node_modules/.pnpm/node_modules`: Vivari runs the `.js` the
-shim execs without the shim, and Tailwind resolves `@import "tailwindcss"` through
-`NODE_PATH`, so an import whose `tailwindcss` comes only from `@nuxt/ui`'s peer, such as
-[atidone](https://github.com/atinux/atidone), failed every page with "Can't resolve
-'tailwindcss'". And `@libsql/client`'s local databases run on the VM's `node:sqlite`:
-libsql's native addon has no wasm32 build, so NuxtHub's default SQLite database
-(`hub: { db: 'sqlite' }`), which imports it at startup, crashed Nitro's dev worker ("worker
-exited with code 1", from "Neon: unsupported Linux architecture: wasm32"). And a `Request`
-a process builds keeps its `Cookie`, as Node's does: a browser's drops the headers the Fetch
-spec forbids a page to set, and Nuxt's `useSession()` reads the cookie off a web `Request`,
-so nuxt-auth-utils' `setUserSession()` lasted one response and atidone's `/todos` answered
-401 after signing in. That `Request` is a subclass of the browser's, and a `Request` built
-with the browser's class still passes `instanceof Request`, as Nitro 3's dev server needs:
-env-runner's proxy (httpxy) reads the URL off a `Request`
-and otherwise parses the object itself, so every page of the v5 starter answered "Cannot GET
-/" ("Failed to construct 'URL': Invalid URL"). And sharp's wasm32 build runs, so
-@nuxt/image's IPX resizes and converts images: `process.report.getReport()` exists, its
-header naming glibc 2.35, where detect-libc reads the C library (sharp looked for a binary
-named `linuxnull-wasm32`); `fs.fstatSync()` on fds 0-2 reports a terminal or a pipe and
-`fs.writeSync(1|2)` writes to stdout and stderr instead of `EBADF`, which stopped
-Emscripten's runtime before it initialized; and `crypto.randomFillSync()` fills a view on
-a `SharedArrayBuffer`, as Node's does, which Emscripten does on its shared pthread memory
-(resvg panicked on every SVG). Those nine are applied to the built `process-worker`, which
-was renamed with the `kernel-worker` and the debugger that load it (`-5tvJ-bhO`) because
-`/assets/**` is served immutable. The VM's pnpm 11 also skips `@img/sharp-wasm32` on
-linux/wasm32 (pnpm 12 does not): the playground gives every pnpm it runs a global pnpmfile
-(`~/.config/pnpm/pnpmfile.cjs`, through `pnpm_config_global_pnpmfile`) whose `readPackage`
-drops `@img/sharp-freebsd-wasm32` from sharp's optional dependencies, the second path to it
-that made pnpm skip it. The option is `Vivari.boot({ depCache: false })`, which the playground
-passes: Vivari's dependency cache packed `node_modules` into OPFS `vv-depcache/` after each
-install with a new lockfile (591 MB with `@nuxt/ui`, pnpm's store and caches included) and
-read it back only when `node_modules` is missing, which the starter snapshot never leaves it;
-`installs.ts` keeps the packed install instead. With it off, the kernel saves and restores
-nothing and the file system worker (renamed `-7aINk-WC`) does not create the directory; the
-playground deletes what earlier visits left there. And a frame inside the preview, such as the DevTools panel, reaches the
-WebSocket tunnel: the shim `sw.js` injects into a preview now relays a child frame's
-connection up to the playground and its replies back down. Without it the panel's RPC
-socket never opened and the panel stayed on "Loading...". And a preview's redirect to its
-own root stays in the preview: the Service Worker puts `/preview/<port>` on a `Location` such
-as h3's `sendRedirect(event, '/todos')` writes. Followed as is, it left the preview (a
-redirect keeps the referrer `preview-sw.js` decides by, the playground's when its path box
-set the frame's `src`), and the preview showed the playground inside itself. And a request
-started by a window that does not host the kernel goes to the window that does: the
-Service Worker took any window outside `/preview/` for the kernel's, and a popped-out
-preview whose router had rewritten its URL to the bare path is one, so its way back
-into the preview (see `nuxt.config.ts`) was sent to itself and answered "Preview timed
-out". Those three are in the vendored `sw.js`, which `pnpm copy:sdk` copies to `public/`
-(served `no-cache`, so it keeps its name). Once they ship, depend on the npm release again.
+`@vivari/core` is the npm release 1.5.0, which carries every Vivari fix this playground found while bringing Nuxt up in it. pnpm applies two more that aren't upstream yet, from `patches/@vivari__core@1.5.0.patch` (`patchedDependencies` in `pnpm-workspace.yaml`). Both are in the built process worker:
 
-1.3.6 is the first release with
-[#54](https://github.com/maitrungduc1410/vivari/pull/54), which this playground used to
-vendor: an `http.Server` knows its connections, so `closeAllConnections()` and
-`closeIdleConnections()` close them. Vivari's `ConnectionsList` was always empty, so
-`server.close()` waited for every keep-alive or streaming response to end. `nuxt dev`
-closes its listener before a hard restart, so with `@nuxt/cli` 4.1 its `r` hung at
-"Restarting Nuxt in a new process..." while the preview was open, and `q` took 15 s ("3
-open connections").
+- `fs.writeFileSync(fd, string)`, which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the Vivari checkout that builds the snapshots (`patches/vivari-writefile-fd.patch`).
+- `process.getBuiltinModule(id)` (Node 22.3) exists. Nitro 3, which Nuxt 5 runs on, reaches `node:fs` and `node:url` through it. Without it, every page of the v5 starter answered 500 ("globalThis.process.getBuiltinModule is not a function").
 
-1.3.5 is the first release with
-[#52](https://github.com/maitrungduc1410/vivari/pull/52), which this playground used to
-vendor: a program's stdout is a TTY when it writes to the terminal, with Node's
-`emitKeypressEvents` and cursor helpers, and one Ctrl+C is one SIGINT. Without it `nuxt
-dev` prints plain logs instead of its dashboard (status panel, logs view, single-key
-shortcuts), and a second SIGINT made it exit with "Something went wrong". Fork messages
-travel as JSON, as Node's default serialization does, so `nuxt dev`'s `r` (hard restart)
-no longer hangs at "Restarting Nuxt in a new process...". A process's `ReadableStream` is
-async iterable in Safari, which lacks `values()` and `Symbol.asyncIterator`: pnpm reads
-every tarball with `for await` over the response body, so on iOS each download failed
-with "undefined is not a function". `process.getActiveResourcesInfo()` exists: Nuxt's CLI
-calls it when shutting down takes over 15 s, to say what is still open before it exits
-anyway, and the TypeError left `q` stuck at "Cleaning up..." instead. The preview Service
-Worker drops `X-Frame-Options`, and CSP's `frame-ancestors`, from preview responses:
-Nitro's error handler, which Nuxt's uses, sends `DENY` on every error page, so an app
-that threw showed the browser's broken-frame page in the preview while its pop-out tab
-showed Nuxt's error. `/bin`'s programs are on `PATH` under their bare names, pnpm before
-its first use too: Nuxt's CLI looks for `pnpm` on `PATH` itself before `nuxt add` or
-`nuxt module add` installs with it, found only `/bin/pnpm.js` (or nothing, before pnpm's
-first download) and stopped at "`pnpm` was not found". And a terminal `readline`
-interface emits `keypress` events, as Node's does: clack's prompts listen for them, so
-Nuxt CLI's questions (`nuxt module remove @nuxt/ui` asks whether to remove its peers) sat
-waiting whatever was typed. 1.3.4 was the first release with every other fix the
-playground needs, all found while bringing Nuxt up in it:
-[#46](https://github.com/maitrungduc1410/vivari/pull/46) (without it Nuxt never renders),
-[#47](https://github.com/maitrungduc1410/vivari/pull/47) (the preview stays blank in
-Safari and on iOS), [#49](https://github.com/maitrungduc1410/vivari/pull/49)
-(`import("file:///…?query")` gets its own module instance, as in Node; without it,
-editing `nuxt.config.ts` prints "saved without changing config" and is never applied,
-because @nuxt/kit reloads the config with a `?_N` query) and
-[#50](https://github.com/maitrungduc1410/vivari/pull/50) (web streams carry the
-closed-promise `stream.finished()` reads, and `performance.markResourceTiming` exists;
-without them pnpm 11's registry client, undici's fetch, aborted every response, so each
-`pnpm add` waited minutes on pnpm's retries).
+The patch changes `process-worker-CtNkND-0.js` without renaming it, and `/assets/**` is served immutable. That's safe only because no deployment served that file unpatched. If you change the patch, rename the process worker and update the files that load it (the kernel worker and the debugger), so browsers can't keep a cached copy. Once a Vivari release has both fixes, depend on it and delete the patch.
+
+Two more workarounds live in the playground's own code, not in Vivari:
+
+- The VM's pnpm 11 skips `@img/sharp-wasm32` on linux/wasm32, so sharp, and with it @nuxt/image's IPX, can't load. pnpm 12 doesn't have this problem. Every pnpm the playground runs gets a global pnpmfile (`~/.config/pnpm/pnpmfile.cjs`, through `pnpm_config_global_pnpmfile`). Its `readPackage` hook drops `@img/sharp-freebsd-wasm32` from sharp's optional dependencies. That package is the second path to `@img/sharp-wasm32` that made pnpm skip it.
+- The playground boots Vivari with `depCache: false`. Vivari's dependency cache packs `node_modules` into OPFS `vv-depcache/` after each install with a new lockfile. With `@nuxt/ui`, that's 591 MB, pnpm's store and caches included. Vivari reads it back only when `node_modules` is missing, which the starter snapshot never allows. `installs.ts` keeps the packed install instead, and the playground deletes the `vv-depcache/` that earlier visits left.
+
+These upstream pull requests came out of this playground, each with the problem it fixed in the playground:
+
+- [#46](https://github.com/maitrungduc1410/vivari/pull/46): without it, Nuxt never renders.
+- [#47](https://github.com/maitrungduc1410/vivari/pull/47): the preview stayed blank in Safari and on iOS.
+- [#49](https://github.com/maitrungduc1410/vivari/pull/49): `import("file:///…?query")` gets its own module instance, so edits to `nuxt.config.ts` apply.
+- [#50](https://github.com/maitrungduc1410/vivari/pull/50): pnpm 11's registry client stopped aborting every response.
+- [#52](https://github.com/maitrungduc1410/vivari/pull/52): `nuxt dev` shows its dashboard, and Ctrl+C, `r`, and `q` work in the terminal.
+- [#54](https://github.com/maitrungduc1410/vivari/pull/54): `server.close()` closes keep-alive connections, so `r` and `q` stopped hanging.
+- [#57](https://github.com/maitrungduc1410/vivari/pull/57): Nuxt DevTools starts.
+- [#58](https://github.com/maitrungduc1410/vivari/pull/58) and [#59](https://github.com/maitrungduc1410/vivari/pull/59): the DevTools panel loads inside the preview.
+- [#64](https://github.com/maitrungduc1410/vivari/pull/64): a popped-out preview's navigation reaches the kernel's tab.
+- [#66](https://github.com/maitrungduc1410/vivari/pull/66): NuxtHub's SQLite database runs, through `@libsql/client`.
+- [#67](https://github.com/maitrungduc1410/vivari/pull/67): Tailwind finds `tailwindcss` under pnpm.
+- [#68](https://github.com/maitrungduc1410/vivari/pull/68): sessions keep their cookie.
+- [#69](https://github.com/maitrungduc1410/vivari/pull/69): adds the `depCache` option.
+- [#70](https://github.com/maitrungduc1410/vivari/pull/70): a redirect to the app's root stays in the preview.
+- [#71](https://github.com/maitrungduc1410/vivari/pull/71): sharp runs, so IPX resizes images.
 
 ## Build snapshots and benchmark by hand
 
@@ -310,7 +233,7 @@ scripts/bench-cold-start.sh http://localhost:3000 3
 
 The Vercel project is linked to this repository (Git integration), so every push
 deploys. `vercel.json` sets the build command to `pnpm build:vercel`
-(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.3.6`,
+(`scripts/vercel-build.sh`): it clones `maitrungduc1410/vivari` at `v1.5.0`,
 builds Vivari's Wasm (cached per Vivari commit in `node_modules/.cache`, which
 Vercel's build cache keeps), generates both starters' snapshots into `public/snapshots/`, and
 runs `nuxt build`, so the snapshots ship as same-origin static files; a visitor downloads
@@ -337,7 +260,7 @@ Every response must carry `Cross-Origin-Opener-Policy: same-origin` and
   without the module (after Uninstall, say). Consola's prompt fails in Vivari's TTY
   (`dest.on is not a function`) and `nuxt dev` stops; run it again from the terminal.
 
-- `@vivari/core` 1.3.6 creates its workers from `new URL("/assets/…", import.meta.url)`,
+- `@vivari/core` 1.5.0 creates its workers from `new URL("/assets/…", import.meta.url)`,
   which resolves to the site root, so the SDK's `dist/assets/` has to be served at
   `/assets/` (the postinstall copies it to `public/assets`).
 - The snapshot generator imports Vivari's repository-internal Node harness

@@ -66,7 +66,7 @@ The snapshots stay in `public/snapshots/`, so you only rebuild them when a start
 
 ## Contributing
 
-Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you open one, and see [How the playground works](./docs/internals.md) for the architecture, the vendored Vivari fixes, the snapshot build, and known issues.
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you open one, and see [How the playground works](./docs/internals.md) for the architecture, the Vivari patch, the snapshot build, and known issues.
 
 ## License
 

@@ -2,7 +2,7 @@
 
 > Nuxt running in the browser, with an editor, a terminal and a live preview. Make a share link, a URL that opens your files on Nuxt's minimal starter, for a bug reproduction or a small demo. Nothing is stored: the files are in the URL.
 
-To give someone a reproduction, create a share link with the API or the MCP server below, then send them the URL. Opening it installs the project's packages and runs `nuxt dev` in their browser.
+To give someone a reproduction, create a share link with the API or Nuxt's MCP server below, then send them the URL. Opening it installs the project's packages and runs `nuxt dev` in their browser.
 
 ## Create a reproduction with the API
 
@@ -25,7 +25,7 @@ A request the API can't use answers HTTP 400 with a `message` that says which fi
 
 ## Create a reproduction with MCP
 
-`https://play.nuxt.com/mcp` is a remote MCP server (Streamable HTTP, no auth). Its `create_reproduction` tool takes the same fields as the API and returns the URL. For example, in Claude Code: `claude mcp add --transport http nuxt-playground https://play.nuxt.com/mcp`.
+Nuxt's MCP server at `https://nuxt.com/mcp` (Streamable HTTP, no auth), which also serves the Nuxt docs and modules, has a `create-reproduction` tool that takes the same fields as the API and returns the URL. For example, in Claude Code: `claude mcp add --transport http nuxt https://nuxt.com/mcp`.
 
 ## Share links without a request
 

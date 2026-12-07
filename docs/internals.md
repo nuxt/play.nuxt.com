@@ -76,9 +76,9 @@ These notes are for maintainers. They cover how each part of the playground work
   draft or a share link asks for other packages, `pnpm install --ignore-scripts` runs
   before `nuxt dev` (about 8 s for one module). The draft is a diff, so a new
   deployment's starter still reaches the files you didn't change.
-- `server/utils/share.ts`: share links without a browser, for agents, made by
-  `POST /api/share` and the `create_reproduction` tool of the remote MCP server at `/mcp`
-  (`@nuxtjs/mcp-toolkit`, `server/mcp/tools/`). Agents find them from `public/llms.txt`,
+- `server/api/share.post.ts`: share links without a browser, for agents, which the
+  `create-reproduction` tool of nuxt.com's MCP server (`https://nuxt.com/mcp`, in the
+  nuxt/nuxt.com repository) calls too. Agents find them from `public/llms.txt`,
   `GET /api/share` (the contract as JSON), and the served HTML's `<link rel="help">` and
   `<noscript>`, which is what a fetch that doesn't run the page reads. `POST /api/share`
   with `{ "files": { "app/pages/index.vue": "…", "README.md": null } }` answers `{ "url" }`.

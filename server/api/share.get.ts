@@ -25,7 +25,7 @@ export default defineEventHandler((event) => {
     },
     response: { url: `${origin}/#files=H4sIA…` },
     example: `curl -X POST ${origin}/api/share -H 'content-type: application/json' -d '{ "files": { "app/app.vue": "<template><h1>Hello</h1></template>" } }'`,
-    mcp: `${origin}/mcp`,
+    mcp: { server: 'https://nuxt.com/mcp', tool: 'create-reproduction' },
     docs: `${origin}/llms.txt`
   }
 })

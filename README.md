@@ -11,7 +11,7 @@ It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `
 - **Modules and Pages panels**: install modules from [nuxt.com/modules](https://nuxt.com/modules) in one click, and open any route of your app in the preview.
 - **Share links**: **Share** puts the files you changed into the URL. Nothing is stored on a server.
 - **Repository import**: open a directory of a public GitHub, GitLab, Codeberg, or Bitbucket repository by replacing `https://` in its URL with the playground's origin.
-- **Built for agents**: `POST /api/share` and a remote MCP server create a share link without a browser, and [WebMCP](https://webmachinelearning.github.io/webmcp/) tools let an agent drive an open tab. [play.nuxt.com/llms.txt](https://play.nuxt.com/llms.txt) explains both.
+- **Built for agents**: `POST /api/share` and the `create-reproduction` tool of [Nuxt's MCP server](https://nuxt.com/mcp) create a share link without a browser, and [WebMCP](https://webmachinelearning.github.io/webmcp/) tools let an agent drive an open tab. [play.nuxt.com/llms.txt](https://play.nuxt.com/llms.txt) explains both.
 
 ## For agents
 
@@ -30,10 +30,10 @@ The request also takes these optional fields:
 - `repo`: a repository directory's web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. The link opens that import, and `files` are what differs from it.
 - `ref`: a branch, tag, or commit of `repo`.
 
-The remote MCP server at `https://play.nuxt.com/mcp` (Streamable HTTP, no auth) has a `create_reproduction` tool that takes the same fields and returns the URL:
+Nuxt's MCP server at `https://nuxt.com/mcp` has a `create-reproduction` tool that takes the same fields, calls this endpoint and returns the URL:
 
 ```sh
-claude mcp add --transport http nuxt-playground https://play.nuxt.com/mcp
+claude mcp add --transport http nuxt https://nuxt.com/mcp
 ```
 
 A share link is `/#files=` followed by the base64url of the gzipped JSON of those files. You can build one yourself with the same format.

@@ -1,6 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "group:allNonMajor",
+    "schedule:weekly"
+  ],
+  "ignorePaths": ["**/node_modules/**", "starters/**"],
+  "lockFileMaintenance": { "enabled": true },
+  "packageRules": [
+    {
+      "description": "pnpm patches pin these to one version: port the patch by hand, then approve the PR from the Dependency Dashboard",
+      "matchPackageNames": ["@vivari/core", "codelet"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "TypeScript 7 has no compiler API, which the LSP worker, vue-tsc and the snapshot's type collector call",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
   ]
 }

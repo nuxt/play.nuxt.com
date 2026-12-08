@@ -18,10 +18,12 @@ const github = (name: string, bg: string, selection: string): Theme => ({ ...ran
 export const editorThemes: Theme[] = [
   github('GitHub Light', '#ffffff', '#b6d7ff'),
   github('GitHub Dark', '#161b22', '#264f78'),
-  define('One Dark', 'dark', '#282c34', '#abb2bf', '#3e4451', {
+  // One Dark Pro's VS Code theme: its selection (#67769660) made opaque over the
+  // background, and its widgets (the palette, popovers) a shade darker than the editor.
+  { ...define('One Dark Pro', 'dark', '#282c34', '#abb2bf', '#404859', {
     kwd: '#c678dd', class: '#d19a66', cmnt: '#7f848e', str: '#98c379', num: '#d19a66', bool: '#d19a66', func: '#61afef',
-    type: '#e5c07b', var: '#e06c75', oper: '#56b6c2', section: '#e06c75', esc: '#56b6c2', insert: '#98c379', deleted: '#e06c75', err: '#e06c75'
-  }),
+    type: '#e5c07b', var: '#e06c75', oper: '#abb2bf', section: '#e06c75', esc: '#56b6c2', insert: '#98c379', deleted: '#e06c75', err: '#e06c75'
+  }), panel: '#21252b' },
   define('Dracula', 'dark', '#282a36', '#f8f8f2', '#44475a', {
     kwd: '#ff79c6', class: '#50fa7b', cmnt: '#6272a4', str: '#f1fa8c', num: '#bd93f9', bool: '#bd93f9', func: '#50fa7b',
     type: '#8be9fd', var: '#ff79c6', oper: '#ff79c6', section: '#bd93f9', esc: '#ff79c6', insert: '#50fa7b', deleted: '#ff5555', err: '#ff5555'

@@ -27,7 +27,7 @@
     "forges": "0.4.1",
     "nuxt": "^4.7.0",
     "tailwindcss": "^4.3.0",
-    "typescript": "^6.0.0",
+    "typescript": "^7.0.0",
     "volar-service-typescript": "0.0.71",
     "vscode-uri": "^3.2.0",
     "vue": "^3.5.45",

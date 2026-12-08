@@ -12,28 +12,28 @@
     "build:vercel": "bash scripts/vercel-build.sh"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.156",
-    "@iconify-json/simple-icons": "^1.2.103",
-    "@nuxt/ui": "^4.13.0",
+    "@iconify-json/lucide": "^1.2.165",
+    "@iconify-json/simple-icons": "^1.2.106",
+    "@nuxt/ui": "^4.13.1",
     "@vercel/analytics": "^2.0.1",
     "@vivari/core": "1.5.0",
-    "@volar/language-server": "2.4.30",
-    "@vue/language-core": "3.3.14",
-    "@vue/language-service": "3.3.14",
-    "@vue/typescript-plugin": "3.3.14",
+    "@volar/language-server": "2.4.33",
+    "@vue/language-core": "3.4.1",
+    "@vue/language-service": "3.4.1",
+    "@vue/typescript-plugin": "3.4.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "codelet": "0.2.0",
     "forges": "0.4.1",
-    "nuxt": "^4.7.0",
+    "nuxt": "^4.7.1",
     "tailwindcss": "^4.3.0",
     "typescript": "^6.0.0",
-    "volar-service-typescript": "0.0.71",
+    "volar-service-typescript": "0.0.72",
     "vscode-uri": "^3.2.0",
-    "vue": "^3.5.45",
-    "vue-router": "^5.4.0"
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
-  "packageManager": "pnpm@12.0.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": "26.x"
   }

@@ -32,6 +32,16 @@ export default defineNuxtConfig({
         { name: 'twitter:card', content: 'summary_large_image' },
         { name: 'twitter:site', content: '@nuxt_js' }
       ],
+      // For agents that fetch the page without running it: where the share API and
+      // nuxt.com's MCP server are described (public/llms.txt, server/api/share.get.ts).
+      link: [
+        { rel: 'help', type: 'text/markdown', href: '/llms.txt', title: 'Create a reproduction: API and MCP tool for agents' },
+        { rel: 'service-desc', type: 'application/json', href: '/api/share' }
+      ],
+      noscript: [{
+        tagPosition: 'bodyOpen',
+        innerHTML: '<h1>Nuxt Playground</h1><p>Nuxt running in your browser, with an editor, a terminal and a live preview. It needs JavaScript.</p><h2>Create a reproduction</h2><p>Agents and scripts: <code>POST https://play.nuxt.com/api/share</code> with <code>{ "files": { "app/app.vue": "…" } }</code> returns <code>{ "url" }</code>, a share link that opens those files. The Nuxt MCP server at <code>https://nuxt.com/mcp</code> has a <code>create-reproduction</code> tool that does the same. <a href="/llms.txt">/llms.txt</a> has the details.</p>'
+      }],
       // The playground never runs where a preview's page belongs: in a frame of its own
       // origin, or in a tab popped out of the preview, which the preview's pages mark
       // (public/preview-sw.js). The app's router shows the bare path there, so a reload

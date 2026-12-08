@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+# Agents: https://play.nuxt.com/llms.txt explains how to create a reproduction (POST /api/share, or the create-reproduction tool of https://nuxt.com/mcp).

@@ -11,11 +11,11 @@ It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `
 - **Modules and Pages panels**: install modules from [nuxt.com/modules](https://nuxt.com/modules) in one click, and open any route of your app in the preview.
 - **Share links**: **Share** puts the files you changed into the URL. Nothing is stored on a server.
 - **Repository import**: open a directory of a public GitHub, GitLab, Codeberg, or Bitbucket repository by replacing `https://` in its URL with the playground's origin.
-- **Built for agents**: `POST /api/share` creates a share link without a browser, and [WebMCP](https://webmachinelearning.github.io/webmcp/) tools let an agent drive an open tab.
+- **Built for agents**: `POST /api/share` and the `create-reproduction` tool of [Nuxt's MCP server](https://nuxt.com/mcp) create a share link without a browser, and [WebMCP](https://webmachinelearning.github.io/webmcp/) tools let an agent drive an open tab. [play.nuxt.com/llms.txt](https://play.nuxt.com/llms.txt) explains both.
 
 ## For agents
 
-To create a reproduction, send the files that differ from the starter to `POST /api/share`. A `null` value deletes a starter file:
+To create a reproduction, send the files that differ from the starter to `POST /api/share`. A `null` value deletes a starter file. `GET /api/share` describes the request as JSON:
 
 ```sh
 curl -X POST https://play.nuxt.com/api/share \
@@ -29,6 +29,12 @@ The request also takes these optional fields:
 - `nuxt`: `5` for the Nuxt 5 nightly starter.
 - `repo`: a repository directory's web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. The link opens that import, and `files` are what differs from it.
 - `ref`: a branch, tag, or commit of `repo`.
+
+Nuxt's MCP server at `https://nuxt.com/mcp` has a `create-reproduction` tool that takes the same fields, calls this endpoint and returns the URL:
+
+```sh
+claude mcp add --transport http nuxt https://nuxt.com/mcp
+```
 
 A share link is `/#files=` followed by the base64url of the gzipped JSON of those files. You can build one yourself with the same format.
 

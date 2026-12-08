@@ -16,7 +16,7 @@
     "@iconify-json/simple-icons": "^1.2.103",
     "@nuxt/ui": "^4.13.0",
     "@vercel/analytics": "^2.0.1",
-    "@vivari/core": "1.5.0",
+    "@vivari/core": "1.13.1",
     "@volar/language-server": "2.4.30",
     "@vue/language-core": "3.3.14",
     "@vue/language-service": "3.3.14",

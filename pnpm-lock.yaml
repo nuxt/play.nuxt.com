@@ -107,7 +107,7 @@ settings:
 
 patchedDependencies:
   '@vivari/core@1.5.0': e6cfe4bc7cdb4d9ce5005d237dc1c4ed5c90748c074633203ca1cfaa0d9056dd
-  codelet@0.2.0: 0eb923b69fea30830fd50b637c4571863f0565c846d71c9b7c6dff4257c998a3
+  codelet@0.2.0: 6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6
 
 importers:
 
@@ -148,7 +148,7 @@ importers:
         version: 6.0.0
       codelet:
         specifier: 0.2.0
-        version: 0.2.0(patch_hash=0eb923b69fea30830fd50b637c4571863f0565c846d71c9b7c6dff4257c998a3)(vue@3.5.45(typescript@6.0.3))
+        version: 0.2.0(patch_hash=6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6)(vue@3.5.45(typescript@6.0.3))
       forges:
         specifier: 0.4.1
         version: 0.4.1
@@ -6826,7 +6826,7 @@ snapshots:
   cluster-key-slot@1.1.1:
     optional: true
 
-  codelet@0.2.0(patch_hash=0eb923b69fea30830fd50b637c4571863f0565c846d71c9b7c6dff4257c998a3)(vue@3.5.45(typescript@6.0.3)):
+  codelet@0.2.0(patch_hash=6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6)(vue@3.5.45(typescript@6.0.3)):
     optionalDependencies:
       vue: 3.5.45(typescript@6.0.3)
 

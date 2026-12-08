@@ -67,10 +67,11 @@ body:has([data-dragging="true"]) iframe {
 
 /* codelet draws its editor tooltips (hover docs, completions, signature help) and find
    widget as glass, its panel color at 8% over a backdrop blur, which washes out over the
-   white preview a hover tooltip can overflow onto. Opaque, like its menus and palette. */
+   white preview a hover tooltip can overflow onto. Opaque, like its menus and palette, in
+   the editor theme's panel color (app/workbench.ts). */
 .cm-tooltip,
 .cm-find {
-  background: var(--ui-bg-muted) !important;
+  background: var(--editor-popover, var(--ui-bg-muted)) !important;
   backdrop-filter: none !important;
 }
 

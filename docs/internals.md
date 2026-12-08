@@ -148,6 +148,16 @@ These notes are for maintainers. They cover how each part of the playground work
   params, and Enter opens it. Its activity-bar icon is Lucide's signpost, which
   `patches/codelet@0.2.0.patch` adds to codelet's icon set (an activity-bar container
   takes only the name of one of codelet's own icons).
+- `app/themes.ts`: the editor themes that **Preferences: Color Theme** offers in the
+  command palette and the activity bar's theme button. This is codelet's own picker,
+  which it shows when the workbench gets more than two `themes`. It previews the row
+  it's on, keeps the row on Enter, and puts the starting theme back on Escape. The
+  first row, **Match the Playground**, is the default: Nuxt UI's colors in the
+  playground's light or dark mode. The other themes color the whole workbench,
+  chrome included, and leave the playground's mode alone. The choice is kept in
+  `localStorage` (`playground-editor-theme`). `patches/codelet@0.2.0.patch` applies
+  a previewed theme on the next frame. When codelet re-rendered from inside the
+  picker's own preview, fast typing or arrow keys left copies of the picker on screen.
 - `app/lsp/`: the editor's Vue language server, [Volar](https://github.com/vuejs/language-tools)
   (`@vue/language-service`, what vue-tsc and the VS Code extension run) in a worker
   (`vue.worker.ts`, 1.7 MB gzipped, mostly TypeScript), spoken to over LSP by

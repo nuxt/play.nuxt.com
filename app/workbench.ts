@@ -7,25 +7,30 @@ import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
 import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
+import { editorThemes } from './themes'
 import type { Project } from './composables/usePlayground'
 import { modules } from './modules'
 import { pages, type Preview } from './pages'
 import { vue } from './lsp/vue'
 
-// A codelet theme is plain colors, so its chrome is read off Nuxt UI's semantic tokens
-// as they resolve in the current color mode. Syntax colors are GitHub's light and dark
-// pair: codelet's own light theme leaves tags, attributes and functions uncolored.
+const MATCH = 'Match the Playground'
+const THEME_KEY = 'playground-editor-theme'
+
+// The default theme, "Match the Playground". A codelet theme is plain colors, so its
+// chrome is read off Nuxt UI's semantic tokens as they resolve in the current color
+// mode. Syntax colors are GitHub's light and dark pair: codelet's own light theme
+// leaves tags, attributes and functions uncolored.
 // One object per mode: codelet caches the styles it builds on a theme's identity.
 const syntax = (name: string) => rangiThemes.find(t => t.name === name)!
 const themes = new Map<boolean, Theme>()
-function currentTheme() {
+function playgroundTheme() {
   const dark = document.documentElement.classList.contains('dark')
   let theme = themes.get(dark)
   if (!theme) {
     // codelet appends alpha to some colors (`${bg}d9`), so each one has to be hex.
     theme = {
       ...syntax(dark ? 'GitHub Dark' : 'GitHub Light'),
-      name: dark ? 'Nuxt Dark' : 'Nuxt Light',
+      name: MATCH,
       bg: tokenHex('--ui-bg'),
       panel: tokenHex('--ui-bg-muted'),
       line: tokenHex('--ui-border'),
@@ -86,16 +91,41 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
   const lspParam = new URLSearchParams(location.search).get('lsp')
   const lspOn = (lspParam ? lspParam !== '0' : !matchMedia('(pointer: coarse)').matches) ? [vue(project)] : []
   const pagesView = pages(files, project, preview)
+  // More than two themes give codelet's palette "Preferences: Color Theme", a picker that
+  // previews the row it is on and puts back the theme it opened on when dismissed; it
+  // reports each through onTheme, so the last call is the choice. Its first row is this
+  // mode's playground theme, swapped when the mode changes: codelet reads the list each
+  // time the picker opens, and marks the row that is the current theme by identity.
+  // An editor theme is the whole workbench's, chrome included: a palette's syntax colors
+  // are only readable on its own background. It leaves the playground's mode alone.
+  const choices = [playgroundTheme(), ...editorThemes]
+  let theme = choices.find(t => t.name === localStorage.getItem(THEME_KEY)) ?? choices[0]!
+  // The editor's tooltips and find widget are painted opaque in main.css, in this color.
+  const paint = (t: Theme) => parent.style.setProperty('--editor-popover', t.panel)
+  paint(theme)
   const workbench = new Workbench({
     parent,
     fs: files,
     open: ['/app/app.vue'],
-    theme: currentTheme(),
+    theme,
+    themes: choices,
+    onTheme(t) {
+      theme = t
+      paint(t)
+      if (t.name === MATCH) localStorage.removeItem(THEME_KEY)
+      else localStorage.setItem(THEME_KEY, t.name)
+    },
     onSave: path => save([path]),
     extensions: [unsaved, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
-  const observer = new MutationObserver(() => workbench.setTheme(currentTheme()))
+  const observer = new MutationObserver(() => {
+    choices[0] = playgroundTheme()
+    if (theme.name !== MATCH) return
+    theme = choices[0]
+    paint(theme)
+    workbench.setTheme(theme)
+  })
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   function save(paths: string[]) {
     for (const path of paths) vm.save(path)

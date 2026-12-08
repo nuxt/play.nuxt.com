@@ -183,7 +183,7 @@ settings:
 
 patchedDependencies:
   '@vivari/core@1.5.0': e6cfe4bc7cdb4d9ce5005d237dc1c4ed5c90748c074633203ca1cfaa0d9056dd
-  codelet@0.2.0: 6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6
+  codelet@0.2.0: e2490f82298ff69bae7109b686d3e78da7ba8985c2433afb27b102070ab4b2ec
 
 importers:
 
@@ -224,7 +224,7 @@ importers:
         version: 6.0.0
       codelet:
         specifier: 0.2.0
-        version: 0.2.0(patch_hash=6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6)(vue@3.5.47(typescript@6.0.3))
+        version: 0.2.0(patch_hash=e2490f82298ff69bae7109b686d3e78da7ba8985c2433afb27b102070ab4b2ec)(vue@3.5.47(typescript@6.0.3))
       forges:
         specifier: 0.4.1
         version: 0.4.1
@@ -6541,7 +6541,7 @@ snapshots:
       strip-ansi: 7.2.0
       wrap-ansi: 9.0.2
 
-  codelet@0.2.0(patch_hash=6f272a48bb333e9b762f9c10b52d871464be65ef04877a1e433515801e3beee6)(vue@3.5.47(typescript@6.0.3)):
+  codelet@0.2.0(patch_hash=e2490f82298ff69bae7109b686d3e78da7ba8985c2433afb27b102070ab4b2ec)(vue@3.5.47(typescript@6.0.3)):
     optionalDependencies:
       vue: 3.5.47(typescript@6.0.3)
 

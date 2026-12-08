@@ -5,7 +5,7 @@ import { html } from 'codelet/extensions/lsp/html'
 import { json } from 'codelet/extensions/lsp/json'
 import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
-import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
+import { isMobile, onMobileChange, Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
 import { editorThemes } from './themes'
 import type { Project } from './composables/usePlayground'
@@ -83,6 +83,21 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       context.subscriptions.push({ dispose: off })
     }
   })
+  // A link to the playground's repository at the far left of the status bar: a priority
+  // above 50 puts a left item before the problems counter (patches/codelet@0.2.0.patch).
+  // On a phone the label goes, leaving the GitHub mark.
+  const source = defineExtension({
+    manifest: { name: 'source' },
+    activate(context, vscode) {
+      const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
+      item.href = 'https://github.com/nuxt/playground'
+      item.tooltip = 'Source code on GitHub'
+      const label = (narrow: boolean) => item.text = narrow ? '$(github)' : '$(github) Source code'
+      label(isMobile())
+      item.show()
+      context.subscriptions.push(item, { dispose: onMobileChange(label) })
+    }
+  })
   // Vue's language server (lsp/vue.ts), which reads Nuxt's generated .nuxt types:
   // auto-imports, components and template checking. It costs the tab 0.6 GB on top
   // of the VM's (Safari, Nov 2026), which a phone's Safari may answer by reloading
@@ -116,7 +131,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
       else localStorage.setItem(THEME_KEY, t.name)
     },
     onSave: path => save([path]),
-    extensions: [unsaved, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
+    extensions: [unsaved, source, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
   })
   // The color mode is the page's (UColorModeButton): follow its class on <html>.
   const observer = new MutationObserver(() => {

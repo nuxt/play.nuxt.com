@@ -5,7 +5,7 @@ import { html } from 'codelet/extensions/lsp/html'
 import { json } from 'codelet/extensions/lsp/json'
 import { search } from 'codelet/extensions/search'
 import { rangiThemes } from 'codelet/themes'
-import { isMobile, onMobileChange, Workbench, type FileSystem, type Theme } from 'codelet/workbench'
+import { Workbench, type FileSystem, type Theme } from 'codelet/workbench'
 import { tokenHex } from './color'
 import { editorThemes } from './themes'
 import type { Project } from './composables/usePlayground'
@@ -85,17 +85,15 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
   })
   // A link to the playground's repository at the far left of the status bar: a priority
   // above 50 puts a left item before the problems counter (patches/codelet@0.2.0.patch).
-  // On a phone the label goes, leaving the GitHub mark.
   const source = defineExtension({
     manifest: { name: 'source' },
     activate(context, vscode) {
       const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
+      item.text = '$(github)'
       item.href = 'https://github.com/nuxt/playground'
       item.tooltip = 'Source code on GitHub'
-      const label = (narrow: boolean) => item.text = narrow ? '$(github)' : '$(github) Source code'
-      label(isMobile())
       item.show()
-      context.subscriptions.push(item, { dispose: onMobileChange(label) })
+      context.subscriptions.push(item)
     }
   })
   // Vue's language server (lsp/vue.ts), which reads Nuxt's generated .nuxt types:

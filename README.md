@@ -6,8 +6,6 @@ Share small Nuxt demos and bug reproductions with a link. The playground runs Nu
 
 It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `?nuxt=5`.
 
-![The playground with app.vue in the editor, the Nuxt welcome page in the preview, and nuxt dev running in the terminal](./docs/screenshot.png)
-
 ## Features
 
 - **Editor with types**: Vue's language server type-checks scripts and templates, including Nuxt's auto-imports, components, and routes.

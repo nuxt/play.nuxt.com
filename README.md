@@ -1,8 +1,12 @@
+[![Nuxt Playground: run Nuxt in your browser, edit it live, share a link](./public/og.png)](https://play.nuxt.com)
+
 # Nuxt Playground
 
 Share small Nuxt demos and bug reproductions with a link. The playground runs Nuxt entirely in your browser on [Vivari](https://github.com/maitrungduc1410/vivari), an in-browser Node runtime, so no server runs your app and nothing installs when the page loads.
 
 It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `?nuxt=5`.
+
+![The playground with app.vue in the editor, the Nuxt welcome page in the preview, and nuxt dev running in the terminal](./docs/screenshot.png)
 
 ## Features
 

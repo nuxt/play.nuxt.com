@@ -90,7 +90,7 @@ export function mountWorkbench(parent: HTMLElement, files: FileSystem, vm: SaveT
     activate(context, vscode) {
       const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
       item.text = '$(github)'
-      item.href = 'https://github.com/nuxt/playground'
+      item.href = 'https://github.com/nuxt/play.nuxt.com'
       item.tooltip = 'Source code on GitHub'
       item.show()
       context.subscriptions.push(item)

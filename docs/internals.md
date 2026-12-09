@@ -171,14 +171,13 @@ These notes are for maintainers. They cover how each part of the playground work
 - `app/themes.ts`: the editor themes that **Preferences: Color Theme** offers in the
   command palette and the activity bar's theme button. This is the workbench's own
   picker (Nuxt UI's command palette), which it shows when it gets more than one theme. It previews the row
-  it's on, keeps the row on Enter, and puts the starting theme back on Escape. The
-  first row, **Match the Playground**, is the default: Nuxt UI's colors in the
-  playground's light or dark mode. The other themes color the whole page: the
-  workbench, the header, the preview bar and the terminal take Nuxt UI tokens painted from
-  the theme (`app/codelet/workbench/tokens.ts`, set on `<html>` by
-  `app/components/PlaygroundEditor.vue`), with Nuxt green kept as the primary color, and the
-  page switches to the theme's light or dark. The color mode button goes back to **Match the
-  Playground** in the mode it switches to. The choice is kept in
+  it's on, keeps the row on Enter, and puts the starting theme back on Escape. It's the only
+  control for the page's look: there is no separate light/dark button. The first two rows,
+  **Playground Dark** (the default) and **Playground Light**, are Nuxt UI's own colors. The
+  editor themes color the whole page: the workbench, the header, the preview bar and the
+  terminal take Nuxt UI tokens painted from the theme (`app/codelet/workbench/tokens.ts`, set
+  on `<html>` by `app/components/PlaygroundEditor.vue`), with Nuxt green kept as the primary
+  color. Every theme sets the page's color mode to its own light or dark. The choice is kept in
   `localStorage` (`playground-editor-theme`). A previewed theme applies on the next frame:
   when codelet re-rendered from inside the picker's own preview, fast typing or arrow keys
   left copies of the picker on screen. GitHub Light and Dark keep rangi 2.1's colors

@@ -40,7 +40,7 @@ export interface Theme {
   selection: string;
   tokens: Record<string, TokenStyle>;
   /** The page's own theme: the workbench's chrome keeps the page's Nuxt UI tokens rather
-   * than painting them from these colors (the playground's "Match the Playground"). */
+   * than painting them from these colors (the playground's Playground Dark and Light). */
   page?: boolean;
 }
 

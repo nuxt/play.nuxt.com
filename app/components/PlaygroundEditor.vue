@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The playground's editor: the workbench (app/codelet, a Vue port of codelet) over the
 // editor's copy of the project, with the playground's extensions and themes.
-import { onBeforeUnmount, shallowRef, watch } from 'vue'
+import { onBeforeUnmount, shallowRef } from 'vue'
 import { defineExtension, type Uri } from '~/codelet/extensions'
 import { html } from '~/codelet/extensions/lsp/html'
 import { json } from '~/codelet/extensions/lsp/json'
@@ -28,23 +28,23 @@ const props = defineProps<{ files: FileSystem, vm: SaveTarget, project: Project,
 const toast = useToast()
 const { files, vm, project, preview } = props
 
-const MATCH = 'Match the Playground'
 const THEME_KEY = 'playground-editor-theme'
 
-// The default theme, "Match the Playground": the workbench's chrome is Nuxt UI's own, and
-// the editor's colors are read off its semantic tokens in the current color mode. Syntax
-// colors are GitHub's light and dark pair: codelet's own light theme leaves tags,
-// attributes and functions uncolored. One object per mode: the editor caches the styles
-// it builds on a theme's identity.
-const cache = new Map<boolean, Theme>()
-function playgroundTheme() {
-  const dark = document.documentElement.classList.contains('dark')
-  let theme = cache.get(dark)
-  if (!theme) {
+// The playground's own themes, Playground Dark and Playground Light: the workbench's chrome is
+// Nuxt UI's own, and the editor's colors are read off its semantic tokens in that color mode.
+// Syntax colors are GitHub's light and dark pair: codelet's own light theme leaves tags,
+// attributes and functions uncolored.
+function playgroundTheme(dark: boolean): Theme {
+  // Read in that mode's tokens, with the page's class on <html> switched for the read.
+  const { classList } = document.documentElement
+  const was = { dark: classList.contains('dark'), light: classList.contains('light') }
+  classList.toggle('dark', dark)
+  classList.toggle('light', !dark)
+  try {
     // The editor appends alpha to some colors (`${bg}d9`), so each one has to be hex.
-    theme = {
+    return {
       ...githubTheme(dark),
-      name: MATCH,
+      name: dark ? 'Playground Dark' : 'Playground Light',
       page: true,
       bg: tokenHex('--ui-bg'),
       panel: tokenHex('--ui-bg-muted'),
@@ -59,9 +59,10 @@ function playgroundTheme() {
       hover: dark ? '#ffffff0d' : '#0000000a',
       selection: `${tokenHex('--ui-secondary')}${dark ? '59' : '40'}`
     }
-    cache.set(dark, theme)
+  } finally {
+    classList.toggle('dark', was.dark)
+    classList.toggle('light', was.light)
   }
-  return theme
 }
 
 // An edit only reaches the VM on Mod-S, so until then the file wears a ● on its tab and in
@@ -93,31 +94,18 @@ const lspOn = (lspParam ? lspParam !== '0' : !matchMedia('(pointer: coarse)').ma
 const pagesView = pages(files, project, preview)
 const extensions = [unsaved, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
 
-// More than two themes give the palette "Preferences: Color Theme", a picker that previews
-// the row it is on and puts back the theme it opened on when dismissed; it reports each
-// through @theme, so the last one is the choice. Its first row is this mode's playground
-// theme, swapped when the mode changes. An editor theme paints the whole page, not only the
-// workbench: Nuxt UI's tokens on <html> (themeTokens, which keeps Nuxt green), and the page's
-// color mode set to the theme's light or dark. Toggling the mode (UColorModeButton) goes back
-// to "Match the Playground" in that mode.
+// The theme picker ("Preferences: Color Theme", and the activity bar's palette button) is the
+// one place the page's look is chosen: it previews the row it is on, puts back the theme it
+// opened on when dismissed, and reports each through @theme, so the last one is the choice.
+// Every theme paints the whole page, not only the workbench: the playground's own keep Nuxt
+// UI's tokens, an editor theme sets them on <html> from its colors (themeTokens, which keeps
+// Nuxt green), and either way the page's color mode follows the theme's light or dark.
 const colorMode = useColorMode()
 const root = document.documentElement
+const playground = [playgroundTheme(true), playgroundTheme(false)]
+const themes = shallowRef<Theme[]>([...playground, ...editorThemes])
+const theme = shallowRef(themes.value.find(t => t.name === localStorage.getItem(THEME_KEY)) ?? playground[colorMode.value === 'light' ? 1 : 0]!)
 let painted: string[] = []
-/** Reads the page's own tokens, as if no editor theme painted it. */
-function unpainted<T>(read: () => T) {
-  const held = painted.map(property => [property, root.style.getPropertyValue(property)] as const)
-  for (const property of painted) root.style.removeProperty(property)
-  try {
-    return read()
-  } finally {
-    for (const [property, value] of held) root.style.setProperty(property, value)
-  }
-}
-const themes = shallowRef<Theme[]>([unpainted(playgroundTheme), ...editorThemes])
-const theme = shallowRef(themes.value.find(t => t.name === localStorage.getItem(THEME_KEY)) ?? themes.value[0]!)
-/** The reader's own color mode, which an editor theme borrows and the playground theme gives back. */
-let ownMode = colorMode.preference
-const modeOf = (t: Theme) => (t.dark ? 'dark' : 'light')
 
 function paintPage(t: Theme) {
   for (const property of painted) root.style.removeProperty(property)
@@ -126,9 +114,8 @@ function paintPage(t: Theme) {
   for (const [property, value] of Object.entries(tokens)) root.style.setProperty(property, value)
   // The editor's tooltips and find widget are painted opaque in main.css, in this color.
   root.style.setProperty('--editor-popover', t.panel)
-  if (t.page) {
-    if (colorMode.preference !== ownMode) colorMode.preference = ownMode
-  } else if (colorMode.preference !== modeOf(t)) colorMode.preference = modeOf(t)
+  const mode = t.dark ? 'dark' : 'light'
+  if (colorMode.preference !== mode) colorMode.preference = mode
 }
 paintPage(theme.value)
 onBeforeUnmount(() => {
@@ -138,32 +125,8 @@ onBeforeUnmount(() => {
 function onTheme(t: Theme) {
   theme.value = t
   paintPage(t)
-  if (t.name === MATCH) localStorage.removeItem(THEME_KEY)
-  else localStorage.setItem(THEME_KEY, t.name)
+  localStorage.setItem(THEME_KEY, t.name)
 }
-
-// The reader toggled the mode: back to the playground theme, in the mode they chose.
-watch(() => colorMode.preference, (preference) => {
-  if (theme.value.page) {
-    ownMode = preference
-    return
-  }
-  if (preference === modeOf(theme.value)) return
-  ownMode = preference
-  onTheme(themes.value[0]!)
-})
-
-// The color mode is the page's: follow its class on <html> with this mode's playground theme.
-const observer = new MutationObserver(() => {
-  const match = unpainted(playgroundTheme)
-  if (themes.value[0] === match) return
-  themes.value = [match, ...editorThemes]
-  if (theme.value.name !== MATCH) return
-  theme.value = match
-  paintPage(match)
-})
-observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-onBeforeUnmount(() => observer.disconnect())
 
 function save(paths: string[]) {
   for (const path of paths) vm.save(path)

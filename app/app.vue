@@ -392,7 +392,6 @@ function onTerminalResizeKey(e: KeyboardEvent) {
               <UButton icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" size="sm" aria-label="Open preview in a new tab" :disabled="!previewLive" @click="popOutPreview" />
             </UTooltip>
             <UTabs v-model="view" :items="views" :content="false" color="neutral" size="xs" class="lg:hidden" />
-            <UColorModeButton />
             <UTooltip :text="changed ? 'Discard your changes' : 'Nothing to reset: no changes yet'">
               <!-- The span keeps the tooltip on a disabled button, which gets no pointer events. -->
               <span>

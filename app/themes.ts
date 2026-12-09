@@ -1,4 +1,4 @@
-// The editor themes "Preferences: Color Theme" offers next to "Match the Playground".
+// The editor themes "Preferences: Color Theme" offers after Playground Dark and Light.
 // The workbench derives a theme's chrome (panel, borders, muted text, accent) from its
 // background and text color, so each one is the palette's own background, text,
 // selection and token colors. rangi tokenizes a Vue template's tags as `var`, its
@@ -19,7 +19,7 @@ const GITHUB: Record<'light' | 'dark', Tokens> = {
   dark: { kwd: '#ff7b72', deleted: '#ff7b72', err: '#ff7b72', class: '#ffa657', cmnt: '#8b949e', num: '#79c0ff', bool: '#79c0ff', type: '#79c0ff', oper: '#79c0ff', section: '#79c0ff', var: '#79c0ff', str: '#a5d6ff', func: '#d2a8ff', insert: '#98c379' }
 }
 
-/** GitHub Light or GitHub Dark, also the syntax colors of "Match the Playground". */
+/** GitHub Light or GitHub Dark, also the syntax colors of the playground's own themes. */
 export function githubTheme(dark: boolean): Theme {
   const theme = rangiThemes.find(t => t.name === (dark ? 'GitHub Dark' : 'GitHub Light'))!
   return { ...theme, tokens: Object.fromEntries(Object.entries(GITHUB[dark ? 'dark' : 'light']).map(([type, color]) => [type, { color }])) }

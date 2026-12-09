@@ -4,8 +4,8 @@
 // selection and token colors. rangi tokenizes a Vue template's tags as `var`, its
 // attributes as `class` and its directives as `kwd`. The selection is each palette's
 // own, opaque, and picked to stay visible over the active line.
-import { fromRangi, rangiThemes } from '~/codelet/themes'
-import type { Theme } from '~/codelet/theme'
+import { fromRangi, rangiThemes } from '~/lib/editor/themes'
+import type { Theme } from '~/lib/editor/theme'
 
 type Tokens = Parameters<typeof fromRangi>[0]['tokens']
 

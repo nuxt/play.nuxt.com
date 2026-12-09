@@ -3,8 +3,8 @@
 // pnpm and adds it to `modules` in nuxt.config.ts, which restarts nuxt dev with it;
 // Uninstall runs `nuxt module remove`, which undoes both.
 import type { useToast } from '@nuxt/ui/composables'
-import { defineExtension } from '~/codelet/extensions'
-import type { FileSystem } from '~/codelet/workbench/fs/filesystem'
+import { defineExtension } from '~/lib/editor/extensions'
+import type { FileSystem } from '~/lib/editor/workbench/fs/filesystem'
 import type { Project } from './composables/usePlayground'
 
 const CONTAINER = 'modules'
@@ -59,7 +59,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       // One install at a time: two would race on package.json and node_modules.
       let busy: { npm: string, action: 'install' | 'uninstall' } | null = null
       const errors: Record<string, string> = {}
-      let view: import('~/codelet/extensions').WebviewView | undefined
+      let view: import('~/lib/editor/extensions').WebviewView | undefined
 
       // Installed is what the project says: a dependency in package.json, or an
       // entry in nuxt.config.ts's `modules`, which also covers a hand-added one.

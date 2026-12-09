@@ -1,7 +1,7 @@
-// The editor's LSP client (app/codelet/extensions/lsp) wired to the Vue language server in
+// The editor's LSP client (app/lib/editor/extensions/lsp) wired to the Vue language server in
 // vue.worker.ts. The channel answers the worker's `vm/*` requests from the VM, and tells it
 // when nuxt rewrites .nuxt or an install changes node_modules.
-import { lsp, type Channel } from '~/codelet/extensions/lsp'
+import { lsp, type Channel } from '~/lib/editor/extensions/lsp'
 import { DEFAULT_STARTER, starterNamed } from '#shared/starters'
 import { ROOT } from './root'
 
@@ -66,7 +66,7 @@ const offsetAt = (text: string, { line, character }: Position) => {
 function fixUp(message: any, texts: Map<string, string>, asked: Map<number, { uri: string, position: Position }>) {
   // TypeScript answers a space trigger with nothing, so the server's space trigger
   // (attributes after a tag name) goes. Ctrl+Space after a space used to send it too;
-  // the editor now sends Ctrl+Space as invoked (app/codelet/workbench/components/language.ts).
+  // the editor now sends Ctrl+Space as invoked (app/lib/editor/workbench/components/language.ts).
   const triggers = message?.id === 0 && message.result?.capabilities?.completionProvider
   if (triggers) triggers.triggerCharacters = triggers.triggerCharacters?.filter((c: string) => c !== ' ')
   // An item's edit replaces the range it had when asked for; the client applies that

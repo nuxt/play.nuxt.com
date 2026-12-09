@@ -34,7 +34,7 @@ These notes are for maintainers. They cover how each part of the playground work
   which `scripts/bench-cold-start.sh` records).
 - `app/app.vue`: the Nuxt UI shell (a `UDashboardGroup` with resizable Code and
   Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): the editor
-  (`app/components/PlaygroundEditor.vue` over `app/codelet/`, below: file tree, tabs, search, HTML and JSON language servers),
+  (`app/components/PlaygroundEditor.vue` over `app/lib/editor/`, below: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
   `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
   server, switches to a 390 px mobile width, sets the app's light, dark or system mode when it uses
@@ -146,9 +146,9 @@ These notes are for maintainers. They cover how each part of the playground work
   on and fills a dynamic route's params: a click opens the file and, for a route without
   required params, shows it in the preview; the arrow on a dynamic route asks for its
   params, and Enter opens it. Its activity-bar icon is Lucide's signpost (an activity-bar container takes
-  only the name of one of the workbench's icons, `app/codelet/workbench/components/icons.ts`).
-- `app/codelet/`: the workbench, a copy of [codelet](https://docs.codelet.sh) by
-  Pooya Parsa (MIT, `app/codelet/LICENSE.md`), taken from its `main` branch as of its last
+  only the name of one of the workbench's icons, `app/lib/editor/workbench/components/icons.ts`).
+- `app/lib/editor/`: the workbench, a copy of [codelet](https://docs.codelet.sh) by
+  Pooya Parsa (MIT, `app/lib/editor/LICENSE.md`), taken from its `main` branch as of its last
   commit (August 18, 2026), with its
   Preact workbench rewritten as Vue components over Nuxt UI. `editor/` (CodeMirror),
   `extensions/` (the extension host, its VS Code-shaped API, the LSP client, Search and the
@@ -175,7 +175,7 @@ These notes are for maintainers. They cover how each part of the playground work
   control for the page's look: there is no separate light/dark button. The first two rows,
   **Playground Dark** (the default) and **Playground Light**, are Nuxt UI's own colors. The
   editor themes color the whole page: the workbench, the header, the preview bar and the
-  terminal take Nuxt UI tokens painted from the theme (`app/codelet/workbench/tokens.ts`, set
+  terminal take Nuxt UI tokens painted from the theme (`app/lib/editor/workbench/tokens.ts`, set
   on `<html>` by `app/components/PlaygroundEditor.vue`), with Nuxt green kept as the primary
   color. Every theme sets the page's color mode to its own light or dark. The choice is kept in
   `localStorage` (`playground-editor-theme`). A previewed theme applies on the next frame:

@@ -1,6 +1,6 @@
 import type { Vivari as VivariInstance } from '@vivari/core'
 import type { Terminal } from '@xterm/xterm'
-import { FileSystem } from '~/codelet/workbench/fs/filesystem'
+import { FileSystem } from '~/lib/editor/workbench/fs/filesystem'
 import type { ProjectFs } from '~/lsp/vue'
 import { DEFAULT_STARTER, STARTERS, starterNamed, withStarter, type StarterId } from '#shared/starters'
 import { toText } from '#shared/files'

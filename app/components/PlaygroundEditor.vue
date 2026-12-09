@@ -29,6 +29,9 @@ const toast = useToast()
 const { files, vm, project, preview } = props
 
 const THEME_KEY = 'playground-editor-theme'
+// What paintPage set on <html>, which nuxt.config.ts's head script puts back before the
+// app starts, so the page has the theme's colors before this chunk has loaded.
+const PAINT_KEY = 'playground-editor-paint'
 
 // The playground's own themes, Playground Dark and Playground Light: the workbench's chrome is
 // Nuxt UI's own, and the editor's colors are read off its semantic tokens in that color mode.
@@ -105,21 +108,22 @@ const root = document.documentElement
 const playground = [playgroundTheme(true), playgroundTheme(false)]
 const themes = shallowRef<Theme[]>([...playground, ...editorThemes])
 const theme = shallowRef(themes.value.find(t => t.name === localStorage.getItem(THEME_KEY)) ?? playground[colorMode.value === 'light' ? 1 : 0]!)
-let painted: string[] = []
+// Starting from what the head script set, so a theme change clears those too.
+let painted: string[] = Object.keys(JSON.parse(localStorage.getItem(PAINT_KEY) ?? '{}'))
 
 function paintPage(t: Theme) {
   for (const property of painted) root.style.removeProperty(property)
-  const tokens = themeTokens(t)
+  // --editor-popover: the editor's tooltips and find widget are painted opaque in main.css, in this color.
+  const tokens = { ...themeTokens(t), '--editor-popover': t.panel }
   painted = Object.keys(tokens)
   for (const [property, value] of Object.entries(tokens)) root.style.setProperty(property, value)
-  // The editor's tooltips and find widget are painted opaque in main.css, in this color.
-  root.style.setProperty('--editor-popover', t.panel)
+  localStorage.setItem(PAINT_KEY, JSON.stringify(tokens))
   const mode = t.dark ? 'dark' : 'light'
   if (colorMode.preference !== mode) colorMode.preference = mode
 }
 paintPage(theme.value)
 onBeforeUnmount(() => {
-  for (const property of [...painted, '--editor-popover']) root.style.removeProperty(property)
+  for (const property of painted) root.style.removeProperty(property)
 })
 
 function onTheme(t: Theme) {

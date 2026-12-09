@@ -126,7 +126,8 @@ These notes are for maintainers. They cover how each part of the playground work
   register only where `document.modelContext` exists: Chrome and Edge in an origin trial,
   which this site has no token for yet, or Chrome started with `--enable-features=WebMCP`.
 - `app/modules.ts`: the workbench's Modules view, an extension with its own
-  activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
+  activity-bar container whose state `app/components/ModulesView.vue` draws with Nuxt UI
+  (a `type: "component"` view, registered with `codelet.window.createComponentView`), listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge; without a category, official modules
   come first). Installed is read from `package.json`
   and `nuxt.config.ts`. Install runs `nuxt module add <pkg>` in the VM: Nuxt's CLI
@@ -137,7 +138,8 @@ These notes are for maintainers. They cover how each part of the playground work
   nothing else uses, so it undoes Install. A toast (Nuxt UI's `toast.promise`) follows
   each one through the CLI's steps and Nuxt's restart, read off the terminal, then says
   what was installed and how long the restart took, or why it failed.
-- `app/pages.ts`: the workbench's Pages view, built like Modules: each route with the
+- `app/pages.ts`: the workbench's Pages view, built like Modules (drawn by
+  `app/components/PagesView.vue`): each route with the
   file under `pages/` it comes from, nested routes indented. The routes are Nuxt's own,
   read from the module nuxt dev's Vite serves for its router (`#build/routes`), so file
   names, route groups and `definePageMeta`'s `path` and `alias` come out as Nuxt makes

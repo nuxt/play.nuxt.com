@@ -21,6 +21,12 @@ const heading = computed(() => {
     description: views.map(view => host.descriptionOf(view.id)).filter(Boolean).join(' · ')
   }
 })
+// A `type: "component"` view draws the Vue component its extension registered.
+const componentChanged = useHostEvent(listener => host.onDidChangeComponentView(listener), () => Symbol())
+function componentOf(viewId: string) {
+  void componentChanged.value
+  return host.componentView(viewId)
+}
 const title = computed(() => (state.view === EXPLORER ? undefined : heading.value.title) || container.value?.title)
 
 const filtering = ref(0)
@@ -47,6 +53,9 @@ const creating = ref(0)
     <template v-else>
       <template v-for="view in contributed" :key="view.id">
         <WebviewView v-if="view.type === 'webview'" :view="view" />
+        <div v-else-if="view.type === 'component'" class="flex flex-col flex-1 min-h-0">
+          <component :is="componentOf(view.id)" />
+        </div>
         <TreeView v-else :view="view" />
       </template>
     </template>

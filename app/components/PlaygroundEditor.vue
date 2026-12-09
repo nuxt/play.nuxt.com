@@ -1,18 +1,18 @@
 <script setup lang="ts">
-// The playground's editor: the workbench (app/lib/editor, a Vue port of codelet) over the
+// The playground's editor: the workbench (app/lib, a Vue port of codelet) over the
 // editor's copy of the project, with the playground's extensions and themes.
 import { onBeforeUnmount, shallowRef } from 'vue'
-import { defineExtension, type Uri } from '~/lib/editor/extensions'
-import { html } from '~/lib/editor/extensions/lsp/html'
-import { json } from '~/lib/editor/extensions/lsp/json'
-import { search } from '~/lib/editor/extensions/search'
-import type { Theme } from '~/lib/editor/theme'
-import type { FileSystem } from '~/lib/editor/workbench/fs/filesystem'
-import Workbench from '~/lib/editor/workbench/Workbench.vue'
-import { themeTokens } from '~/lib/editor/workbench/tokens'
+import { defineExtension, type Uri } from '~/lib/extensions'
+import { html } from '~/lib/extensions/lsp/html'
+import { json } from '~/lib/extensions/lsp/json'
+import { search } from '~/lib/extensions/search'
+import type { Theme } from '~/lib/theme'
+import type { FileSystem } from '~/lib/workbench/fs/filesystem'
+import Workbench from '~/lib/workbench/Workbench.vue'
+import { themeTokens } from '~/lib/workbench/tokens'
 import { tokenHex } from '~/color'
 import type { Project } from '~/composables/usePlayground'
-import { vue } from '~/lsp/vue'
+import { vue } from '~/lib/lsp/vue'
 import { modules } from '~/modules'
 import { pages, type Preview } from '~/pages'
 import { editorThemes, githubTheme } from '~/themes'

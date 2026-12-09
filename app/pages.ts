@@ -4,8 +4,8 @@
 // each file name, nested routes, route groups and definePageMeta's path and alias.
 // vue-router's matcher, built from it, tells which route the preview is on and fills
 // a dynamic route's params, as the app's router would.
-import { defineExtension } from '~/lib/editor/extensions'
-import type { FileSystem } from '~/lib/editor/workbench/fs/filesystem'
+import { defineExtension } from '~/lib/extensions'
+import type { FileSystem } from '~/lib/workbench/fs/filesystem'
 import type { Ref } from 'vue'
 import { watch } from 'vue'
 import { createRouterMatcher, START_LOCATION, type RouteRecordRaw, type RouterMatcher } from 'vue-router'
@@ -91,7 +91,7 @@ export function pages(files: FileSystem, project: Project, preview: Preview) {
       let state: State = { status: 'waiting' }
       let matcher: RouterMatcher | null = null
       let text: string | null = null
-      let view: import('~/lib/editor/extensions').WebviewView | undefined
+      let view: import('~/lib/extensions').WebviewView | undefined
       const failures: Record<string, string> = {}
 
       // A component's URL, as Vite serves it, back to the file in the editor: under

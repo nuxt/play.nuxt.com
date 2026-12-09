@@ -3,7 +3,7 @@
 // extension, Playwright or agent-browser, instead of typing into the editor. Chrome and
 // Edge expose document.modelContext in an origin trial or behind a flag; elsewhere
 // nothing registers. Paths are as in share links: inside the project, no leading slash.
-import type { FileSystem } from '~/lib/editor/workbench/fs/filesystem'
+import type { FileSystem } from '~/lib/workbench/fs/filesystem'
 import { HIDDEN } from './composables/usePlayground'
 import { importPath, parseImport } from '#shared/imports'
 

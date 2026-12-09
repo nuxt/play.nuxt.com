@@ -1,7 +1,8 @@
 # License
 
-The code in this directory comes from [codelet](https://docs.codelet.sh), with its
-workbench ported from Preact to Vue for the Nuxt Playground.
+The code in this directory, apart from `lsp/` (the playground's own Vue language server),
+comes from [codelet](https://docs.codelet.sh), with its workbench ported from Preact to Vue
+for the Nuxt Playground.
 
 MIT License
 

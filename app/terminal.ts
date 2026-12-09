@@ -55,9 +55,10 @@ export function mountTerminal(parent: HTMLElement, wide = false) {
   parent.addEventListener('focusin', keepScroll)
   const resize = new ResizeObserver(fitVisible)
   resize.observe(parent)
-  // The color mode is the page's (UColorModeButton): follow its class on <html>.
+  // Follow the page's colors: its color mode (UColorModeButton, a class on <html>) and an
+  // editor theme painting the page (inline tokens on <html>, PlaygroundEditor.vue).
   const observer = new MutationObserver(() => { term.options.theme = theme() })
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
   return {
     term,
     setWide,

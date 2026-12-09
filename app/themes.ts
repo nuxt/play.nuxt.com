@@ -1,23 +1,36 @@
 // The editor themes "Preferences: Color Theme" offers next to "Match the Playground".
-// codelet derives a theme's chrome (panel, borders, muted text, accent) from its
+// The workbench derives a theme's chrome (panel, borders, muted text, accent) from its
 // background and text color, so each one is the palette's own background, text,
 // selection and token colors. rangi tokenizes a Vue template's tags as `var`, its
 // attributes as `class` and its directives as `kwd`. The selection is each palette's
 // own, opaque, and picked to stay visible over the active line.
-import { fromRangi, rangiThemes } from 'codelet/themes'
-import type { Theme } from 'codelet/workbench'
+import { fromRangi, rangiThemes } from '~/codelet/themes'
+import type { Theme } from '~/codelet/theme'
 
 type Tokens = Parameters<typeof fromRangi>[0]['tokens']
 
 const define = (name: string, scheme: 'light' | 'dark', bg: string, fg: string, selection: string, tokens: Tokens): Theme =>
   ({ ...fromRangi({ name, scheme, bg, fg, tokens }), selection })
 
-// codelet appends alpha to some colors (`${bg}d9`), so a background has to be 6-digit hex.
-const github = (name: string, bg: string, selection: string): Theme => ({ ...rangiThemes.find(t => t.name === name)!, bg, selection })
+// GitHub's palettes as rangi 2.1 had them, which codelet 0.2.0 shipped: rangi 2.2 paints
+// operators in the keyword red, which in a Vue template is every `<`, `>` and `=`.
+const GITHUB: Record<'light' | 'dark', Tokens> = {
+  light: { kwd: '#cf222e', deleted: '#cf222e', err: '#cf222e', class: '#953800', cmnt: '#6e7781', num: '#0550ae', bool: '#0550ae', type: '#0550ae', oper: '#0550ae', section: '#0550ae', var: '#0550ae', str: '#0a3069', func: '#8250df', insert: '#77dd88' },
+  dark: { kwd: '#ff7b72', deleted: '#ff7b72', err: '#ff7b72', class: '#ffa657', cmnt: '#8b949e', num: '#79c0ff', bool: '#79c0ff', type: '#79c0ff', oper: '#79c0ff', section: '#79c0ff', var: '#79c0ff', str: '#a5d6ff', func: '#d2a8ff', insert: '#98c379' }
+}
+
+/** GitHub Light or GitHub Dark, also the syntax colors of "Match the Playground". */
+export function githubTheme(dark: boolean): Theme {
+  const theme = rangiThemes.find(t => t.name === (dark ? 'GitHub Dark' : 'GitHub Light'))!
+  return { ...theme, tokens: Object.fromEntries(Object.entries(GITHUB[dark ? 'dark' : 'light']).map(([type, color]) => [type, { color }])) }
+}
+
+// The editor appends alpha to some colors (`${bg}d9`), so a background has to be 6-digit hex.
+const github = (dark: boolean, bg: string, selection: string): Theme => ({ ...githubTheme(dark), bg, selection })
 
 export const editorThemes: Theme[] = [
-  github('GitHub Light', '#ffffff', '#b6d7ff'),
-  github('GitHub Dark', '#161b22', '#264f78'),
+  github(false, '#ffffff', '#b6d7ff'),
+  github(true, '#161b22', '#264f78'),
   // One Dark Pro's VS Code theme: its selection (#67769660) made opaque over the
   // background, and its widgets (the palette, popovers) a shade darker than the editor.
   { ...define('One Dark Pro', 'dark', '#282c34', '#abb2bf', '#404859', {

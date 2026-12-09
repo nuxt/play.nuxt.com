@@ -33,8 +33,8 @@ These notes are for maintainers. They cover how each part of the playground work
   3000, and times every step (also as `playground:<step>` performance marks,
   which `scripts/bench-cold-start.sh` records).
 - `app/app.vue`: the Nuxt UI shell (a `UDashboardGroup` with resizable Code and
-  Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): a [codelet](https://docs.codelet.sh) workbench
-  (`app/workbench.ts`: file tree, tabs, search, HTML and JSON language servers),
+  Preview panels, styled after [nuxt.com/design.md](https://nuxt.com/design.md)): the editor
+  (`app/components/PlaygroundEditor.vue` over `app/codelet/`, below: file tree, tabs, search, HTML and JSON language servers),
   preview (which lists each startup step with its progress and time until
   `nuxt dev` answers, with Nuxt's loading screen at first; its navbar shows and edits the path, reloads it from the
   server, switches to a 390 px mobile width, sets the app's light, dark or system mode when it uses
@@ -125,7 +125,7 @@ These notes are for maintainers. They cover how each part of the playground work
   and `create_share_link`. They
   register only where `document.modelContext` exists: Chrome and Edge in an origin trial,
   which this site has no token for yet, or Chrome started with `--enable-features=WebMCP`.
-- `app/modules.ts`: the workbench's Modules view, a codelet extension with its own
+- `app/modules.ts`: the workbench's Modules view, an extension with its own
   activity-bar container and a webview listing [nuxt.com/api/v1/modules](https://nuxt.com/api/v1/modules) (proxied at `/api/modules`: it sends no CORS headers)
   (search, category, icons, Official badge; without a category, official modules
   come first). Installed is read from `package.json`
@@ -145,23 +145,48 @@ These notes are for maintainers. They cover how each part of the playground work
   deleted or saved. vue-router's matcher, built from them, marks the route the preview is
   on and fills a dynamic route's params: a click opens the file and, for a route without
   required params, shows it in the preview; the arrow on a dynamic route asks for its
-  params, and Enter opens it. Its activity-bar icon is Lucide's signpost, which
-  `patches/codelet@0.2.0.patch` adds to codelet's icon set (an activity-bar container
-  takes only the name of one of codelet's own icons).
+  params, and Enter opens it. Its activity-bar icon is Lucide's signpost (an activity-bar container takes
+  only the name of one of the workbench's icons, `app/codelet/workbench/components/icons.ts`).
+- `app/codelet/`: the workbench, a copy of [codelet](https://docs.codelet.sh) by
+  Pooya Parsa (MIT, `app/codelet/LICENSE.md`), taken from its `main` branch as of its last
+  commit (August 18, 2026), with its
+  Preact workbench rewritten as Vue components over Nuxt UI. `editor/` (CodeMirror),
+  `extensions/` (the extension host, its VS Code-shaped API, the LSP client, Search and the
+  HTML and JSON servers), `theme.ts` and `themes/` are codelet's TypeScript, cut to the
+  modules the playground reaches, and without the `vscode.chat`, `vscode.lm` and
+  `vscode.authentication` namespaces, the language-server tools for AI agents, or the sealed
+  secrets store (`context.secrets` lasts as long as the page); codelet's other extensions, its floating windows,
+  secondary sidebar, workspace stack, welcome page and server rendering are not copied.
+  `workbench/Workbench.vue` and `workbench/components/` are the Vue workbench, and
+  `workbench/shell.ts` its state and the bridge the host drives it through. Its chrome reads
+  Nuxt UI's tokens, which an editor theme sets from its own colors, and its menus, palette
+  and dialogs are Nuxt UI's. Typing writes the editor's file system, as codelet 0.2.0 did
+  (codelet's `main` keeps unsaved text in buffers instead), so the ● the playground draws
+  for a file the VM does not have yet is the only unsaved marker. Fixes over codelet:
+  Ctrl+Space asks the language server as an invoked completion
+  (`workbench/components/language.ts`), an empty query keeps the server's order and word
+  suggestions show only when no server answers (`editor/complete.ts`), the HTML server
+  answers an empty list where it has no highlights (`extensions/lsp/serve.ts`), and an
+  extension's edit to an open file writes the file (`extensions/host.ts`).
 - `app/themes.ts`: the editor themes that **Preferences: Color Theme** offers in the
-  command palette and the activity bar's theme button. This is codelet's own picker,
-  which it shows when the workbench gets more than two `themes`. It previews the row
+  command palette and the activity bar's theme button. This is the workbench's own
+  picker (Nuxt UI's command palette), which it shows when it gets more than one theme. It previews the row
   it's on, keeps the row on Enter, and puts the starting theme back on Escape. The
   first row, **Match the Playground**, is the default: Nuxt UI's colors in the
-  playground's light or dark mode. The other themes color the whole workbench,
-  chrome included, and leave the playground's mode alone. The choice is kept in
-  `localStorage` (`playground-editor-theme`). `patches/codelet@0.2.0.patch` applies
-  a previewed theme on the next frame. When codelet re-rendered from inside the
-  picker's own preview, fast typing or arrow keys left copies of the picker on screen.
+  playground's light or dark mode. The other themes color the whole page: the
+  workbench, the header, the preview bar and the terminal take Nuxt UI tokens painted from
+  the theme (`app/codelet/workbench/tokens.ts`, set on `<html>` by
+  `app/components/PlaygroundEditor.vue`), with Nuxt green kept as the primary color, and the
+  page switches to the theme's light or dark. The color mode button goes back to **Match the
+  Playground** in the mode it switches to. The choice is kept in
+  `localStorage` (`playground-editor-theme`). A previewed theme applies on the next frame:
+  when codelet re-rendered from inside the picker's own preview, fast typing or arrow keys
+  left copies of the picker on screen. GitHub Light and Dark keep rangi 2.1's colors
+  (`app/themes.ts`): rangi 2.2 paints a Vue template's `<`, `>` and `=` red.
 - `app/lsp/`: the editor's Vue language server, [Volar](https://github.com/vuejs/language-tools)
   (`@vue/language-service`, what vue-tsc and the VS Code extension run) in a worker
   (`vue.worker.ts`, 1.7 MB gzipped, mostly TypeScript), spoken to over LSP by
-  codelet's `lsp()` client (`vue.ts`). It type-checks scripts and templates with
+  the workbench's `lsp()` client (`vue.ts`). It type-checks scripts and templates with
   Nuxt's auto-imports, components and route types: it reads `.nuxt` and the
   project from the VM, the starter's declarations from the types pack, and the
   packages `pnpm add` installs later from the VM's `node_modules`. The VM's watcher
@@ -172,7 +197,7 @@ These notes are for maintainers. They cover how each part of the playground work
   VS Code: without that, `@click="he"` offered the component instance's members but not
   the `hello` the script declares. In empty quotes they come from where the generated
   `__VLS_ctx.` starts, and what setup declares ranks first. Touch screens go without it (about 0.6 GB more memory in
-  Safari). `patches/codelet@0.2.0.patch` keeps codelet's word suggestions (every word
+  Safari). The editor keeps its word suggestions (every word
   in the file) out of a list the server answered, as VS Code does. It also ranks an empty query by
   the server's `sortText` instead of by label length, and sends Ctrl+Space as
   an invoked completion, as VS Code does, not as the trigger character before the cursor:

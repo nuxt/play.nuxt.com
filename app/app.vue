@@ -8,7 +8,6 @@ const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarte
 const toast = useToast()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
-const workbenchEl = ref<HTMLElement | null>(null)
 // Below lg one panel shows at a time, the preview first; from lg both sit side by side.
 const view = ref('preview')
 const terminalEl = ref<HTMLElement | null>(null)
@@ -30,16 +29,12 @@ onMounted(() => start(iframe.value!, import('./terminal').then(({ mountTerminal 
 })))
 onBeforeUnmount(() => destroyTerminal?.())
 
-// The workbench mounts once the starter is restored: its tree is the VM's project.
-// Its module starts loading now, alongside the VM's boot.
-const workbenchModule = import('./workbench')
-let workbench: ReturnType<Awaited<typeof workbenchModule>['mountWorkbench']> | undefined
-watch(fs, async (files) => {
-  if (!files || workbench) return
-  const { mountWorkbench } = await workbenchModule
-  workbench = mountWorkbench(workbenchEl.value!, files, { save, isSaved }, project, { path: previewPath, live: previewLive, open: openPreview }, toast)
-})
-onBeforeUnmount(() => workbench?.destroy())
+// The editor mounts once the starter is restored: its tree is the VM's project.
+// Its chunk starts loading now, alongside the VM's boot.
+const editorModule = import('./components/PlaygroundEditor.vue')
+const Editor = defineAsyncComponent(() => editorModule)
+const editor = ref<{ saveAll: () => void }>()
+const vm = { save, isSaved }
 
 // WebMCP tools for agents (./webmcp.ts), where the browser offers them.
 const webmcp = new AbortController()
@@ -77,7 +72,7 @@ onBeforeUnmount(() => webmcp.abort())
 // Below lg the code and the preview take turns, and a phone has no ⌘S: going to the
 // preview saves what was edited, so it shows the edits.
 watch(view, (shown) => {
-  if (shown === 'preview') workbench?.saveAll()
+  if (shown === 'preview') editor.value?.saveAll()
 })
 
 async function share() {
@@ -184,6 +179,8 @@ function goTo() {
   openPreview(path.startsWith('/') ? path : `/${path}`)
 }
 const previewLive = computed(() => phase.value === 'ready' && serving.value)
+// What the editor's Pages view reads and drives.
+const preview = { path: previewPath, live: previewLive, open: openPreview }
 // Mobile shows the preview in a phone-width frame.
 const device = ref<'desktop' | 'mobile'>('desktop')
 
@@ -343,7 +340,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
         </UDashboardNavbar>
 
         <div class="relative flex-1 min-h-0">
-          <div ref="workbenchEl" class="absolute inset-0" data-testid="workbench" />
+          <Editor v-if="fs" ref="editor" :files="fs" :vm="vm" :project="project" :preview="preview" class="absolute inset-0" data-testid="workbench" />
           <div v-if="!fs" class="absolute inset-0 grid place-items-center text-sm text-muted">
             Loading files…
           </div>

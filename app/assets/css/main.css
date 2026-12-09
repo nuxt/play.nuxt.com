@@ -27,7 +27,7 @@
   }
 }
 
-/* Nuxt UI's 4rem header is too tall next to the codelet editor. */
+/* Nuxt UI's 4rem header is too tall next to the editor. */
 :root {
   --ui-header-height: 3rem;
 }
@@ -51,24 +51,10 @@ body:has([data-dragging="true"]) iframe {
   pointer-events: none;
 }
 
-/* The workbench's unsaved marker, a file decoration (app/workbench.ts) and the only one
-   registered: its tab (titled by the decoration's tooltip) and its explorer row, the
-   one with a badge. */
-.cl-tab[title^="Unsaved"] > span:not(.cl-tab-end),
-.cl-sidebar .cl-row:has(> span[style*="font-size: 11px"]) {
-  @apply text-info!;
-}
-/* Its ● glyph sits at a different height in every font, so it is drawn as a circle,
-   which the row's flexbox centers on the file name. */
-.cl-tab[title^="Unsaved"] > span[style*="font-size: 11px"],
-.cl-sidebar .cl-row > span[style*="font-size: 11px"] {
-  @apply size-2 rounded-full bg-current text-[0px]!;
-}
-
-/* codelet draws its editor tooltips (hover docs, completions, signature help) and find
-   widget as glass, its panel color at 8% over a backdrop blur, which washes out over the
-   white preview a hover tooltip can overflow onto. Opaque, like its menus and palette, in
-   the editor theme's panel color (app/workbench.ts). */
+/* The editor draws its tooltips (hover docs, completions, signature help) and find widget
+   as glass, its panel color at 8% over a backdrop blur, which washes out over the white
+   preview a hover tooltip can overflow onto. Opaque, like its menus and palette, in the
+   editor theme's panel color (app/components/PlaygroundEditor.vue). */
 .cm-tooltip,
 .cm-find {
   background: var(--editor-popover, var(--ui-bg-muted)) !important;

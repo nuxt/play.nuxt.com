@@ -1,6 +1,6 @@
 import type { Vivari as VivariInstance } from '@vivari/core'
 import type { Terminal } from '@xterm/xterm'
-import type { FileSystem } from 'codelet/workbench'
+import { FileSystem } from '~/codelet/workbench/fs/filesystem'
 import type { ProjectFs } from '~/lsp/vue'
 import { DEFAULT_STARTER, STARTERS, starterNamed, withStarter, type StarterId } from '#shared/starters'
 import { toText } from '#shared/files'
@@ -286,8 +286,6 @@ export function usePlayground() {
   async function start(iframe: HTMLIFrameElement, terminal: Promise<Terminal>) {
     mark('start')
     try {
-      // The editor's ~190 kB (gzipped) loads while the VM boots, not before it.
-      const codelet = import('codelet/workbench')
       // The import's files come from the server while the VM boots. Its errors (a
       // private repository, a missing directory, the forge's rate limit) say what to fix.
       const importing = source && (async () => {
@@ -500,7 +498,6 @@ export function usePlayground() {
       const editor = { ...seed }
       for (const [path, text] of Object.entries(draft?.unsaved ?? {})) if (path in seed) editor[path] = text
       const rooted = (files: Record<string, string>) => Object.entries(files).map(([p, c]) => [`/${p}`, c] as const)
-      const { FileSystem } = await codelet
       fs.value = new FileSystem(Object.fromEntries(rooted(editor)))
       vmSync = sync(vivari, fs.value, new Map(rooted(seed)))
       fs.value.onDidChange(() => scheduleDraft())

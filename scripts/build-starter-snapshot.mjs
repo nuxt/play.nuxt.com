@@ -177,7 +177,7 @@ if (!h.kernel.exists(`${CACHE}/lockfile-verified.jsonl`)) {
 }
 
 // The types pack (public/types/nuxt-<id>.json): the declarations the pruning
-// below drops, for the editor's language server (app/lsp/vue.worker.ts). The
+// below drops, for the editor's language server (app/lib/lsp/vue.worker.ts). The
 // starter's postinstall ran `nuxt prepare`, so .nuxt has the tsconfigs to read them
 // through. TypeScript runs in the VM, so it resolves pnpm's symlinks as the browser
 // sees them. The pack holds, at their real paths in node_modules/.pnpm, every

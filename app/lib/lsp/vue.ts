@@ -1,7 +1,7 @@
-// codelet's LSP client wired to the Vue language server in vue.worker.ts. The channel
-// answers the worker's `vm/*` requests from the VM, and tells it when nuxt rewrites
-// .nuxt or an install changes node_modules.
-import { lsp, type Channel } from 'codelet/extensions/lsp'
+// The editor's LSP client (app/lib/extensions/lsp) wired to the Vue language server in
+// vue.worker.ts. The channel answers the worker's `vm/*` requests from the VM, and tells it
+// when nuxt rewrites .nuxt or an install changes node_modules.
+import { lsp, type Channel } from '~/lib/extensions/lsp'
 import { DEFAULT_STARTER, starterNamed } from '#shared/starters'
 import { ROOT } from './root'
 
@@ -61,12 +61,12 @@ const offsetAt = (text: string, { line, character }: Position) => {
   return at + character
 }
 
-// What codelet 0.2.0's client gets wrong, fixed on the way through. `texts` is each
+// What the editor's LSP client gets wrong, fixed on the way through. `texts` is each
 // open document as the client last sent it, `asked` each pending completion's place.
 function fixUp(message: any, texts: Map<string, string>, asked: Map<number, { uri: string, position: Position }>) {
   // TypeScript answers a space trigger with nothing, so the server's space trigger
   // (attributes after a tag name) goes. Ctrl+Space after a space used to send it too;
-  // patches/codelet@0.2.0.patch now sends Ctrl+Space as invoked.
+  // the editor now sends Ctrl+Space as invoked (app/lib/workbench/components/language.ts).
   const triggers = message?.id === 0 && message.result?.capabilities?.completionProvider
   if (triggers) triggers.triggerCharacters = triggers.triggerCharacters?.filter((c: string) => c !== ' ')
   // An item's edit replaces the range it had when asked for; the client applies that
@@ -185,7 +185,7 @@ function channel(project: ProjectFs): Channel {
     send: (message) => {
       if (DEBUG) console.debug(`[vue-lsp] ${Math.round(performance.now())} ->`, JSON.stringify(message).slice(0, 3000))
       // The server only listens for the changes reported above when the client says it
-      // sends them, which codelet's client does not.
+      // sends them, which the editor's LSP client does not.
       const m = message as { method?: string, params?: { capabilities?: Record<string, any> } }
       if (m.method === 'initialize' && m.params?.capabilities) {
         if (DEBUG) performance.mark('vue-lsp:initialize')
@@ -193,8 +193,14 @@ function channel(project: ProjectFs): Channel {
       }
       const doc = m as { id?: number, params?: any }
       if (m.method === 'textDocument/didOpen') texts.set(doc.params.textDocument.uri, doc.params.textDocument.text)
-      // codelet sends each change as the whole document.
-      else if (m.method === 'textDocument/didChange') texts.set(doc.params.textDocument.uri, doc.params.contentChanges.at(-1).text)
+      // Each change replaces a range, or the whole document when it has none.
+      else if (m.method === 'textDocument/didChange') {
+        let text = texts.get(doc.params.textDocument.uri) ?? ''
+        for (const change of doc.params.contentChanges as { range?: { start: Position, end: Position }, text: string }[]) {
+          text = change.range ? text.slice(0, offsetAt(text, change.range.start)) + change.text + text.slice(offsetAt(text, change.range.end)) : change.text
+        }
+        texts.set(doc.params.textDocument.uri, text)
+      }
       else if (m.method === 'textDocument/didClose') texts.delete(doc.params.textDocument.uri)
       else if (m.method === 'textDocument/completion') asked.set(doc.id!, { uri: doc.params.textDocument.uri, position: doc.params.position })
       worker.postMessage(toServer(message))

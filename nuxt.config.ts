@@ -68,6 +68,11 @@ export default defineNuxtConfig({
   }
   document.documentElement.innerHTML = '<body style="font:14px system-ui;padding:2rem;color:#666">This preview could not load. Reload the playground.</body>'
 })()`
+      }, {
+        // The editor theme's colors, as app/components/PlaygroundEditor.vue last set them
+        // on <html>, so the page has them before the editor's chunk has loaded.
+        tagPriority: 'critical',
+        innerHTML: `try { const t = JSON.parse(localStorage.getItem('playground-editor-paint') || '{}'); for (const k in t) document.documentElement.style.setProperty(k, t[k]) } catch {}`
       }]
     }
   },

@@ -3,4 +3,3 @@ allowBuilds:
   vue-demi: true
 patchedDependencies:
   '@vivari/core@1.5.0': patches/@vivari__core@1.5.0.patch
-  codelet@0.2.0: patches/codelet@0.2.0.patch

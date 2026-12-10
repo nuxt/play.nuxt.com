@@ -2,7 +2,7 @@
 
 # Nuxt Playground
 
-Share small Nuxt demos and bug reproductions with a link. The playground runs Nuxt entirely in your browser on [Vivari](https://github.com/maitrungduc1410/vivari), an in-browser Node runtime, so no server runs your app and nothing installs when the page loads.
+Share small Nuxt demos and bug reproductions with a link. The playground runs Nuxt entirely in your browser on [Vivari](https://github.com/maitrungduc1410/vivari), an in-browser Node runtime, so no server runs your app and nothing installs when the page loads. Its editor is a Vue port of [codelet](https://docs.codelet.sh) by Pooya Parsa.
 
 It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `?nuxt=5`.
 

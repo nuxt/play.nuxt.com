@@ -4,7 +4,7 @@ export default defineAppConfig({
       primary: 'green',
       neutral: 'neutral'
     },
-    // sm matches the denser codelet editor.
+    // sm matches the denser editor.
     button: { defaultVariants: { size: 'sm' } },
     badge: { defaultVariants: { size: 'sm' } },
     tabs: { defaultVariants: { size: 'sm' } },

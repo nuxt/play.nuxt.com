@@ -121,7 +121,6 @@ export function createWorkbench(options: WorkbenchOptions) {
     if (dropping.has(state.active)) state.active = state.tabs[Math.min(at, state.tabs.length - 1)] ?? ''
     if (dropping.has(state.preview)) state.preview = ''
     for (const path of paths) {
-      host.closeWebviewPanel(path)
       if (isVirtual(path)) {
         host.closeDocument(path)
         delete state.served[path]
@@ -178,7 +177,6 @@ export function createWorkbench(options: WorkbenchOptions) {
     workspaces,
     buffers,
     open: (path, cursor, preview) => open(path, cursor, preview),
-    close: path => close([path]),
     closeTabs: (paths) => {
       close(paths)
       return Promise.resolve(true)
@@ -215,7 +213,7 @@ export function createWorkbench(options: WorkbenchOptions) {
   const stopFs = fs.onDidChange((changes) => {
     version.value++
     if (changes.some(change => change.type === 'deleted')) {
-      const gone = state.tabs.filter(tab => !isVirtual(tab) && !host.webviewPanel(tab) && !fs.exists(tab))
+      const gone = state.tabs.filter(tab => !isVirtual(tab) && !fs.exists(tab))
       if (gone.length) close(gone)
     }
   })
@@ -395,7 +393,7 @@ export function createWorkbench(options: WorkbenchOptions) {
         (error: unknown) => { state.served[path] = { error: error instanceof Error ? error.message : String(error) } }
       )
     },
-    label: (path: string) => host.webviewPanel(path)?.title ?? basename(path)
+    label: (path: string) => basename(path)
   }
   return workbench
 }

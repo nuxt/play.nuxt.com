@@ -1,8 +1,4 @@
-import type { IconName, TabIcon } from "../workbench/components/icons.ts";
-
-/** What a tab may wear ({@link BrowserPanelOptions}), out here because whoever writes one down
- * needs a name for it — `IconName` is the workbench's own set and is not this API's to publish. */
-export type { TabIcon } from "../workbench/components/icons.ts";
+import type { IconName } from "../workbench/components/icons.ts";
 import type { FileSystem } from "../workbench/fs/filesystem.ts";
 import type { ConfigurationContribution } from "./api/configuration.ts";
 import type { FileDecoration } from "./api/decoration.ts";
@@ -53,14 +49,14 @@ export interface ViewContribution {
   id: string;
   name: string;
   /**
-   * Rows, a document of the extension's own in a frame, or a component the workbench draws in
-   * its own tree ({@link ViewComponent}). VSCode's own key; `tree` by default.
+   * Rows, or a component the workbench draws in its own tree ({@link ViewComponent}). VSCode's
+   * own key; `tree` by default.
    *
    * `component` is the one value of it that is not VSCode's, and it is portable the way the
    * codelet-only keys below are: VSCode reads a `type` it does not know as rows, which is a
    * view its provider never fills rather than a manifest that fails to load.
    */
-  type?: "tree" | "webview" | "component";
+  type?: "tree" | "component";
   /**
    * When this view is there at all, VSCode's context-key expression over the window's own keys
    * (see the host). Unwritten is always, which is every built-in here.
@@ -103,26 +99,11 @@ export interface ViewContribution {
 }
 
 /**
- * What fills a `type: "component"` view: a component the workbench mounts where it would have
- * mounted a frame. A real module rather than a document in a string — JSX, types shared with
- * the extension that owns it, the theme by context, and no `postMessage` between the two
- * halves of one view.
- *
- * Written structurally rather than as preact's own `ComponentType`, so this file names no
- * renderer: what an extension hands over is a function, and the tree it answers with is the
- * workbench's business. It takes no props — a view's own state is the extension's, which is
- * the thing that registered this.
- *
- * **Only where preact is one instance**, which is the design rather than a caveat. Today that
- * means an extension bundled with the workbench, or a build that resolves this package to source.
- * An extension carrying its own preact breaks hooks across the two, and a consumer installing
- * from npm has no say in it: preact is bundled inside `dist` rather than named by it, so
- * theirs is always a second copy. A `codelet/preact` subpath handing out this one is what
- * would open this to them (pithings/codelet#18).
- *
- * The other two costs are the same wherever it is drawn: a throw takes the tree down as far as
- * this view's own boundary, and a slow render is the workbench's frame rather than a frame of
- * its own. A webview pays neither, and stays what an extension written for any workbench uses.
+ * What fills a `type: "component"` view: a Vue component the sidebar mounts, such as a
+ * functional one rendering an SFC with the extension's own state (`() => h(View, { model })`).
+ * It takes no props — a view's own state is the extension's, which is the thing that
+ * registered this. A throw takes the tree down as far as this view's own boundary, and a slow
+ * render is the workbench's.
  */
 export type ViewComponent = () => unknown;
 
@@ -151,16 +132,15 @@ export type StaticViewComponent = (view: StaticView) => unknown;
 /**
  * A component view as its extension holds it, and the whole of what a {@link ViewComponent}
  * cannot draw: `description` reads beside the container's heading and `badge` on its icon, both
- * outside the pane and both meaning what a `TreeView`'s and a `WebviewView`'s mean.
+ * outside the pane and both meaning what a `TreeView`'s mean.
  *
  * `createComponentView` is what answers one and `registerComponentView` is the same
  * registration with nothing to write on — VSCode's own split between `createTreeView` and
  * `registerTreeDataProvider`, kept here for the same reason: a view with no chrome to say
  * should not have to hold an object to say none.
  *
- * `title` is absent for the reason it is absent on a `WebviewView` — a container carries the
- * heading — and `message` for the reason it is only a `TreeView`'s: it is the line above the
- * rows, and a component draws its own.
+ * `title` is absent because a container carries the heading, and `message` for the reason it
+ * is only a `TreeView`'s: it is the line above the rows, and a component draws its own.
  */
 export interface ComponentView {
   description?: string;
@@ -168,79 +148,6 @@ export interface ComponentView {
   /** Empties the view — back to its welcome, if it has one — as the `Disposable` from
    * `registerComponentView` does, that being the same call. */
   dispose(): any;
-}
-
-/**
- * A tab showing a page somebody else is serving ({@link CodeletApi.window.createBrowserPanel}).
- * A `WebviewPanel` without the webview: there is no document to write and no `postMessage` to
- * write it through, the frame being a real cross-origin one rather than a string in a sandbox.
- *
- * `url` is read and written — a tab pointed somewhere else is the tab it always was — and
- * `reload` is the same address again, which is what a server that has just restarted needs and
- * what setting `url` to what it already holds deliberately will not do.
- */
-export interface BrowserPanel {
-  url: string;
-  reload(): void;
-  /** Select the tab, as a `WebviewPanel.reveal` does. */
-  reveal(): void;
-  /** Close it. The reader closing it is the same thing, and fires the event below. */
-  dispose(): void;
-  onDidDispose: Event<void>;
-}
-
-/**
- * How that frame is loaded ({@link CodeletApi.window.createBrowserPanel}).
- *
- * `credentialless` is the answer to the one thing a cross-origin isolated host breaks: a page
- * served with `Cross-Origin-Embedder-Policy` refuses to frame a document that carries none, so
- * an address nobody added the header to is a blank tab wherever the workbench is isolated (which
- * `codelet/extensions/bash` asks a host to be). The attribute lifts that — the frame
- * loads in a storage partition of its own, with no cookies of the site's carried into it.
- *
- * So it is opt-in and per panel rather than the default: a dev server is exactly the page that
- * would notice its own session gone, and it already sends the header that needs none of this.
- * Set it for somebody else's page that is only being read.
- */
-export interface BrowserPanelOptions {
-  credentialless?: boolean;
-  /**
-   * What the tab wears in place of the glyph its name would earn it — a page served somewhere
-   * else has no extension to read and no language to be, so `.tsx` is the only thing the
-   * fallback could say about it. One of codelet's own strokes, as a {@link ViewContainer}'s is,
-   * or an address to draw instead: the page's own mark, which no set of strokes could carry.
-   *
-   * **An address is loaded as any other image is**, so a workbench on a cross-origin isolated
-   * page (`codelet/extensions/bash` asks a host to be one) draws nothing for one that
-   * carries neither `Cross-Origin-Resource-Policy` nor CORS headers of its own. A `data:` URI is
-   * the way past that and is what a mark of a fixed size should be anyway — one fetch that never
-   * happens, on a tab that is already opening a frame.
-   */
-  icon?: TabIcon;
-}
-
-/**
- * A tab the workbench fills with a {@link ViewComponent} of the extension's own rather than with
- * a frame ({@link CodeletApi.window.createComponentPanel}) — the editor area's twin of
- * `registerComponentView`, and a `WebviewPanel` with neither the webview nor the view type.
- *
- * `title` is read and written, as a panel's is, so whatever is drawn in the tab can rename it.
- * Everything else a `WebviewPanel` carries is about a document, and there is none here.
- */
-export interface ComponentPanel {
-  title: string;
-  /** Select the tab, as a `WebviewPanel.reveal` does. */
-  reveal(): void;
-  /** Close it — the same end the reader closing the tab is, which fires the event below. */
-  dispose(): void;
-  onDidDispose: Event<void>;
-}
-
-/** What such a tab wears, and the whole of what one takes: a component tab is named rather than
- * filed, so the strip has no extension to read a glyph off and falls back on the plain page.
- * {@link BrowserPanelOptions.icon}'s three kinds exactly, and fixed at creation the same way. */
-export interface ComponentPanelOptions {
-  icon?: TabIcon;
 }
 
 /**
@@ -382,23 +289,6 @@ export interface WelcomeFooterProvider {
 }
 
 /**
- * A file this extension shows itself, in place of the editor. Static like every other
- * contribution, which is the whole point of declaring it: the server knows a tab is a frame
- * rather than a document without activating anything, so the markup it writes is the one the
- * first client render agrees with.
- *
- * `priority` is left out — VSCode's `option` means "offered, not chosen", and what offers one
- * there is a menu of every editor registered for the file; here the first declaration that
- * matches wins and "Reopen Editor With…" is the way back to the text.
- */
-export interface CustomEditorContribution {
-  viewType: string;
-  /** What the reader is offered it as, in "Reopen Editor With…". */
-  displayName: string;
-  selector: { filenamePattern: string }[];
-}
-
-/**
  * A command offered to the user, which is what puts it in the palette. One taking arguments
  * is not one of these — the palette knows the command, never what to hand it — so it stays
  * registered and undeclared, as VSCode's own internal commands do.
@@ -439,10 +329,7 @@ export interface CommandContribution {
  * `editor/tab` is the one place VSCode does not have, and the one read against a tab that need
  * not be showing: an item lands in every tab of the strip whose resource its `when` holds of,
  * and is handed that tab's `Uri` — the same keys and the same argument a right-click on it
- * gets, drawn as a button instead of a row. A tab an extension opened for itself has no
- * resource and is matched as the bar matches one, on `activeWebviewPanelId`, and the command is
- * handed the `WebviewPanel` rather than a `Uri`: what a button here is about is the tab it is
- * in, so two previews open are two buttons over their own page. There is no `…` inside a tab,
+ * gets, drawn as a button instead of a row. There is no `…` inside a tab,
  * so `group` orders the icons and nothing overflows
  * ({@link ./host.ts | ExtensionHost.tabButtons}).
  *
@@ -614,8 +501,6 @@ export interface ExtensionManifest {
      * than declaring a second: what a file is called is a list and the id is not.
      */
     languages?: LanguageContribution[];
-    /** Files this extension shows in a frame of its own rather than as text. */
-    customEditors?: CustomEditorContribution[];
     commands?: CommandContribution[];
     /** Keyed by the place, as VSCode keys it. `editor/title`, `editor/tab`, `view/title`,
      * `explorer/context`, `view/item/context`, `editor/title/context`, `editor/context`,
@@ -709,20 +594,6 @@ export interface TerminalTab {
    * middle gets the screen rather than the next keystroke. */
   buffer(): string;
 }
-
-/**
- * A tab in the editor area with a shell in it rather than a document — what
- * `workbench.action.createTerminalEditor` opens and `workbench.action.terminal.moveToEditor`
- * moves one into ({@link CodeletApi.terminal.editor}), the pane's own strip drawing it beside
- * the files.
- *
- * A {@link ComponentPanel} and nothing more — the tab is filled by a {@link ViewComponent} in
- * the workbench's own tree, xterm needing a real element rather than a document in a string
- * ({@link ./terminal/screen.ts}), and `title` is read and written, so a shell that renames
- * itself renames the tab. The name is kept because the tab is not the same thing: this one is
- * what `window.tabGroups` answers `TabInputTerminal` for.
- */
-export type TerminalEditor = ComponentPanel;
 
 /**
  * How a command is run and what a caller wants to know about it, where a shell can say more
@@ -1035,53 +906,6 @@ export interface CodeletApi {
       show: (title: string, locations: readonly Location[]) => void,
     ): Disposable;
     /**
-     * A tab over a page served somewhere else — a dev server in the reader's own page
-     * (`codelet/extensions/bash`), a preview of something deployed — as a real frame
-     * pointed at the address rather than a document an extension wrote.
-     *
-     * No VSCode half, and it could not have one: there, a webview is same-origin with the
-     * workbench and an extension puts its own `<iframe>` inside the document it writes, which
-     * is how the Simple Browser is built. A webview here is sandboxed without
-     * `allow-same-origin` ({@link ../../.agents/extensions/views.md}) and a nested frame
-     * inherits that, so a page opened inside one would run in an opaque origin with its
-     * storage and its cookies refused — a dev server that half works. So the frame is the
-     * workbench's own, outside the sandbox, and this is what asks for one.
-     *
-     * What the extension gives up by that is everything a webview's boundary carried: the page
-     * is another origin, so there is no `postMessage` either way, no theme to inherit and
-     * nothing of the document to read. A tab, an address, and a bar with the reload and the way
-     * out to a real browser tab on it.
-     *
-     * Closed by `dispose`, by the reader closing the tab, or by the extension being stopped.
-     */
-    createBrowserPanel(url: string, title: string, options?: BrowserPanelOptions): BrowserPanel;
-    /**
-     * A tab filled by a {@link ViewComponent} rather than by a frame — `registerComponentView`'s
-     * twin in the editor area, and the way anything of an extension's own is *floated out* into a
-     * window ({@link floatEditor}): a window over the shell holds tabs, and a view holds still in
-     * the container its manifest put it in.
-     *
-     * No VSCode half, for the reason no component view has one: the frame boundary there is a
-     * process boundary, and nothing crosses here. Same three costs as a view — one preact
-     * instance ({@link ViewComponent}), a throw bounded by the tab rather than by the workbench,
-     * and a slow render being the workbench's own frame — which is why a `WebviewPanel` stays
-     * what an extension written for any workbench opens.
-     *
-     * `window.tabGroups` calls it a `TabInputWebview`, that being the nearest true thing about a
-     * tab an extension opened and fills itself; `codelet.terminal.editor` is the one component
-     * tab that says something else, a shell having a name of VSCode's own.
-     *
-     * The component is mounted while the tab is the one showing in its pane and unmounted when
-     * it is not, as a view's is — a mount point rather than a thing kept, so whatever has to
-     * outlive a click elsewhere is held by the caller. Closed by `dispose`, by the reader closing
-     * the tab, or by the extension being stopped.
-     */
-    createComponentPanel(
-      title: string,
-      component: ViewComponent,
-      options?: ComponentPanelOptions,
-    ): ComponentPanel;
-    /**
      * Take the tab showing out into a window over the shell, snapped to an edge of the editor or
      * floating somewhere named on it ({@link FloatSpot}) —
      * `workbench.action.moveEditorToNewWindow` for a caller that has somewhere in mind.
@@ -1284,23 +1108,6 @@ export interface CodeletApi {
     expecting(): boolean;
     /** The last claim lapsed, which is the terminal's cue to look again. */
     onDidChangeExpecting: Event<void>;
-    /**
-     * A tab in the editor area for a shell, rather than a row in the panel's own strip
-     * ({@link TerminalEditor}) — the other half of `workbench.action.createTerminalEditor`,
-     * whose command is the terminal's and whose tab is the workbench's.
-     *
-     * No VSCode half in either direction, and for the same reason `profiles()` has none: there
-     * the terminal is the workbench and a terminal editor is a tab it opens for itself, so
-     * there is nothing for an extension to ask. Here the extension is the one holding the
-     * xterm, so it asks for the tab and fills it — and `window.tabGroups` names what comes
-     * back `TabInputTerminal` ({@link ./api/tabs.ts}), which is the same answer VSCode gives
-     * for the same tab.
-     *
-     * The component is mounted when the tab is the one showing in its pane and unmounted when
-     * it is not, as a view's is. So it is a mount point rather than the terminal itself: what
-     * survives a tab being clicked away from is whatever the caller kept outside it.
-     */
-    editor(title: string, component: ViewComponent): TerminalEditor;
     /** That id asked to be shown — `Terminal.show()`, which the workbench answers in VSCode.
      * `preserveFocus` is the maker's own argument, and the difference between a tab selected and a
      * keyboard taken: an extension spawning a shell behind a conversation shows it without moving

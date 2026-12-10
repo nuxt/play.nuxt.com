@@ -175,11 +175,8 @@ export {
   type TabGroupChangeEvent,
   type TabGroups,
   type TabInput,
-  TabInputCustom,
-  TabInputTerminal,
   TabInputText,
   TabInputTextDiff,
-  TabInputWebview,
 } from "./tabs.ts";
 export {
   CustomExecution,
@@ -252,14 +249,4 @@ export type {
   WorkspaceFolder,
 } from "./types.ts";
 export { Uri, type UriComponents, type UriStatics } from "./uri.ts";
-export {
-  type CustomDocument,
-  type CustomReadonlyEditorProvider,
-  ViewColumn,
-  type Webview,
-  type WebviewOptions,
-  type WebviewPanel,
-  type WebviewPanelOnDidChangeViewStateEvent,
-  type WebviewView,
-  type WebviewViewProvider,
-} from "./webview.ts";
+export { ViewColumn } from "./columns.ts";

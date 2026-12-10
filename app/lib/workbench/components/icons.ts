@@ -259,19 +259,6 @@ const ALIASES: Record<string, IconName> = {
 export const isIconName = (name: string): name is IconName => name in PATHS;
 
 /**
- * What a tab wears where its name is no filename to read a glyph off, drawn by
- * {@link ./EditorTab.tsx | TabGlyph} — three kinds, none of which the other two could say:
- *
- * - one of the strokes above, which is the workbench's own chrome;
- * - a file, for the glyph its name earns out of {@link ./FileIcon.tsx} — what a tab standing for
- *   a document wants, a preview of one above all, there being no stroke here for a language;
- * - an image at an address, for a page's own mark. Told apart from a name by the scheme, no
- *   stroke here having a colon in it — and an address rather than a `Uri` because the workbench
- *   does nothing with it but put it in a `src`.
- */
-export type TabIcon = IconName | `${string}:${string}` | { readonly file: string };
-
-/**
  * A name from outside — an extension's, and so VSCode's vocabulary rather than this one — as a
  * stroke, or nothing at all. Every place a name arrives as a string goes through here rather
  * than casting it, which is what the four of them used to do.

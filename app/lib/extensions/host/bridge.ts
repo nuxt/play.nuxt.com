@@ -76,25 +76,13 @@ export interface WorkbenchBridge {
    * anything carrying a scheme is a document a provider serves, which the workbench reads
    * back through {@link ExtensionHost.openDocument} — {@link pathOf} is what writes either.
    *
-   * `group` is one pane's, as {@link close} takes one, and names where the tab belongs rather
-   * than where the reader is: a custom editor is that editor's, so `panel.reveal()` from a
-   * window in the background focuses the frame it already has instead of building a second one
-   * in whichever pane was clicked in last. Nothing named is the pane the reader is in, which is
-   * what `ViewColumn.Active` means in VSCode.
+   * `group` is one pane's, as {@link closeTabs} takes one, and names where the tab belongs rather
+   * than where the reader is. Nothing named is the pane the reader is in, which is what
+   * `ViewColumn.Active` means in VSCode.
    */
   open(path: string, cursor?: Cursor, preview?: boolean, group?: string): void;
   /**
-   * Close that tab, whatever it was showing, and without the question a dirty file would be
-   * asked: what reaches this is `WebviewPanel.dispose()`, and a frame has nothing to save.
-   *
-   * `group` is one pane's — a custom editor is one editor's, so disposing its panel closes the
-   * tab it was drawn in and leaves another pane onto the same file alone. Nothing named is
-   * every group, which is what a panel an extension opened for itself disposes: one frame,
-   * wherever it is showing.
-   */
-  close(path: string, group?: string): void;
-  /**
-   * And the same tabs closed the way the reader's own close closes them: one question about
+   * Close those tabs the way the reader's own close closes them: one question about
    * everything unsaved among them, and the answer is whether they went. `window.tabGroups.close`
    * is what asks, and it is the one caller that has to be told.
    */

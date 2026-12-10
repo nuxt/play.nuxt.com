@@ -115,11 +115,8 @@ import type {
 } from "./status.ts";
 import type {
   TabGroups,
-  TabInputCustom,
-  TabInputTerminal,
   TabInputText,
   TabInputTextDiff,
-  TabInputWebview,
 } from "./tabs.ts";
 import type {
   CustomExecution,
@@ -149,13 +146,7 @@ import type {
   TreeItemCollapsibleState,
 } from "./tree.ts";
 import type { Uri, UriStatics } from "./uri.ts";
-import type {
-  CustomReadonlyEditorProvider,
-  ViewColumn,
-  WebviewOptions,
-  WebviewPanel,
-  WebviewViewProvider,
-} from "./webview.ts";
+import type { ViewColumn } from "./columns.ts";
 
 /** VSCode's `Thenable` is `PromiseLike` under another name; codelet says the standard one. */
 export type ProviderResult<T> = T | undefined | null | PromiseLike<T | undefined | null>;
@@ -696,9 +687,7 @@ export interface VSCodeApi {
     onDidChangeTextEditorSelection: Event<TextEditorSelectionChangeEvent>;
     /**
      * What the workbench is painted in ({@link ColorTheme}) — the one fact about the page an
-     * extension has no other way to reach, and the one a webview needs most: its frame is a
-     * whole document that has to style itself, it is rebuilt whenever this changes, and
-     * nothing in it can find out what it changed to.
+     * extension has no other way to reach.
      */
     readonly activeColorTheme: ColorTheme;
     /** And when it did. The kind is what fires it: a light theme swapped for another light one
@@ -712,34 +701,6 @@ export interface VSCodeApi {
     createTextEditorDecorationType(options: DecorationRenderOptions): TextEditorDecorationType;
     registerTreeDataProvider<T>(viewId: string, provider: TreeDataProvider<T>): Disposable;
     createTreeView<T>(viewId: string, options: TreeViewOptions<T>): TreeView<T>;
-    /**
-     * What fills a view the manifest declared as a webview rather than a tree. Resolved when
-     * the view first mounts, and disposed when it unmounts: a frame is a document, not state.
-     */
-    registerWebviewViewProvider(viewId: string, provider: WebviewViewProvider): Disposable;
-    /**
-     * What fills a tab whose file a manifest's `customEditors` claimed — an image, a sound,
-     * anything the editor could only show as the text it is not. Readonly is the only kind
-     * codelet takes: `CustomEditorProvider`'s other half is an edit stack with nowhere to go.
-     */
-    registerCustomEditorProvider(
-      viewType: string,
-      provider: CustomReadonlyEditorProvider,
-    ): Disposable;
-    /**
-     * A document of the extension's own in a tab of its own — a custom editor with no file
-     * under it, which is what a preview is. The tab is the workbench's from then on: closing
-     * it disposes the panel, and `reveal()` is how the extension selects it again.
-     *
-     * `showOptions` is taken and never read: a panel opens in the group the reader is in, and
-     * no column addresses another.
-     */
-    createWebviewPanel(
-      viewType: string,
-      title: string,
-      showOptions: ViewColumn,
-      options?: WebviewOptions,
-    ): WebviewPanel;
     showTextDocument(uri: Uri, options?: TextDocumentShowOptions): PromiseLike<TextEditor>;
     /**
      * A line in the footer, hidden until `show()`. Both of VSCode's overloads: an id first
@@ -1401,11 +1362,8 @@ export interface VSCodeApi {
   LanguageStatusSeverity: typeof LanguageStatusSeverity;
   /** What a tab is showing is read with an `instanceof`, so the five kinds are on the
    * namespace: an extension asking what `tabGroups` handed it has nowhere else to reach. */
-  TabInputCustom: typeof TabInputCustom;
-  TabInputTerminal: typeof TabInputTerminal;
   TabInputText: typeof TabInputText;
   TabInputTextDiff: typeof TabInputTextDiff;
-  TabInputWebview: typeof TabInputWebview;
   TerminalProfile: typeof TerminalProfile;
   /** Compared to rather than built: `exitStatus.reason` is read against it. */
   TerminalExitReason: typeof TerminalExitReason;

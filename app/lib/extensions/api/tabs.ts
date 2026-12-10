@@ -31,39 +31,12 @@ export class TabInputTextDiff {
   ) {}
 }
 
-/** One an extension shows the file in itself — a `contributes.customEditors` claim. */
-export class TabInputCustom {
-  constructor(
-    readonly uri: Uri,
-    readonly viewType: string,
-  ) {}
-}
-
-/** And one over no file at all: what `createWebviewPanel` opened, which is what a preview is. */
-export class TabInputWebview {
-  constructor(readonly viewType: string) {}
-}
-
-/**
- * A shell in the editor area rather than in the panel under it — `workbench.action.createTerminalEditor`
- * and `workbench.action.terminal.moveToEditor`, VSCode's own two, which mean here what they mean
- * there ({@link ../terminal/index.ts}).
- *
- * Carries nothing, as VSCode's own does: there is no address for a terminal and no document
- * behind it, so the kind is the whole of what a reader of this can learn. Which terminal it is
- * showing is `codelet.terminal`'s to answer, being the half of the workbench that knows.
- */
-export class TabInputTerminal {}
-
-/** The five, for whoever builds one. `Tab.input` is `unknown` as VSCode declares it — a kind
+/** The two, for whoever builds one. `Tab.input` is `unknown` as VSCode declares it — a kind
  * is a class to test against rather than a union to switch on, which is what lets VSCode grow
  * a sixth without every extension that reads one breaking. */
 export type TabInput =
   | TabInputText
-  | TabInputTextDiff
-  | TabInputCustom
-  | TabInputWebview
-  | TabInputTerminal;
+  | TabInputTextDiff;
 
 /** One tab of the strip. Read through rather than copied: the same object for as long as the
  * tab is open, so `tab === group.activeTab` is a question worth asking. */

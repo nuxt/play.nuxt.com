@@ -14,7 +14,6 @@ import type {
   SourceControlResourceGroup,
   SourceControlResourceState,
 } from "../api/scm.ts";
-import { panelKeys, type WebviewPanelEntry } from "./webview.ts";
 
 /**
  * VSCode's context-key expression, over the keys the host sets — the window's own, and the
@@ -118,8 +117,6 @@ export interface MenuSeam {
   active(extension: Extension): boolean;
   /** What a command was declared as, which is where a row's title and glyph come from. */
   declared(command: string): CommandContribution | undefined;
-  /** The frame a tab is showing, where that tab is an extension's own rather than a file. */
-  panel(path: string): WebviewPanelEntry | undefined;
   /** A source control row run, which is the one place these are bound rather than named. */
   execute(command: string, argument: unknown): void;
   /** Somebody registered or dropped rows nothing but a running extension could have. */
@@ -366,8 +363,7 @@ export class Menus {
    */
   titleActions(path: string, where: MenuPlace, floating: boolean): TitleAction[] {
     if (this.#title.length === 0 || !path) return [];
-    const panel = this.#seam.panel(path);
-    const keys = panel ? panelKeys(panel) : this.#seam.resource(path);
+    const keys = this.#seam.resource(path);
     // Unset is false, as it is in VSCode: the pane's own bar says nothing rather than `false`.
     if (floating) keys.isAuxiliaryWindow = "true";
     return this.#actions(this.#title, keys, where);
@@ -430,27 +426,22 @@ export class Menus {
   /**
    * And for a tab of the strip, read against the file that tab stands for rather than the file
    * showing — the one the reader clicked is the one they meant, whichever of them has the
-   * editor. A tab an extension opened for itself is no file and gets none, as it gets no
-   * button in the bar above it: there is no resource for a `when` to be true of.
+   * editor.
    */
   tabActions(path: string): TitleAction[] {
-    if (this.#tab.length === 0 || this.#seam.panel(path)) return [];
+    if (this.#tab.length === 0) return [];
     return this.#actions(this.#tab, this.#seam.resource(path, false));
   }
 
   /**
    * And what a tab draws *inside* itself: read against the file that tab stands for, as the
    * right-click above is, so every matching tab of the strip carries the button at once rather
-   * than only whichever has the editor.
-   *
-   * A tab an extension opened for itself is read all the same, against what such a tab is
-   * ({@link panelKeys}) — every key this place sets is about the tab rather than about the
-   * editor, `resourceLangId` included.
+   * than only whichever has the editor. Every key this place sets is about the tab rather
+   * than about the editor, `resourceLangId` included.
    */
   tabButtons(path: string): TitleAction[] {
     if (this.#tabButtons.length === 0 || !path) return [];
-    const panel = this.#seam.panel(path);
-    const keys = panel ? panelKeys(panel) : this.#seam.resource(path, false);
+    const keys = this.#seam.resource(path, false);
     // The one place that takes no submenu, and the same reason it takes no `…`: a tab is one
     // row of text with nothing to overflow into, so there is nowhere for rows to open and a
     // button that opened some would be a menu hanging off a strip that scrolls.
@@ -460,10 +451,9 @@ export class Menus {
   /**
    * And for the document itself: the one menu whose resource *is* the editor, so
    * `editorLangId` is set and a `when` may be written the way an `editor/title` item's is.
-   * Only over a document — a tab holding a frame is drawing no text.
    */
   editorActions(path: string): TitleAction[] {
-    if (this.#editor.length === 0 || !path || this.#seam.panel(path)) return [];
+    if (this.#editor.length === 0 || !path) return [];
     return this.#actions(this.#editor, this.#seam.resource(path));
   }
 

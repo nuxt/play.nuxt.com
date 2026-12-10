@@ -38,7 +38,7 @@ const countLabel = computed(() => `${counts.value.errors} error${counts.value.er
 const languageChanged = useHostEvent(listener => host.onDidChangeLanguage(listener), () => Symbol())
 const doc = useTree(() => {
   const path = state.active
-  if (!path || host.webviewPanel(path)) return undefined
+  if (!path) return undefined
   if (isVirtual(path)) return state.served[path]?.text
   return fs.stat(path) === 'file' && !fs.read(path).startsWith('data:') ? fs.read(path) : undefined
 })
@@ -47,7 +47,7 @@ const language = computed(() => {
   void languageChanged.value
   return state.active ? host.languageLabel(host.languageOf(state.active)) : ''
 })
-const readOnly = computed(() => !!state.active && (state.locked.has(state.active) || (isVirtual(state.active) && !host.webviewPanel(state.active) && !host.writesThrough(state.active))))
+const readOnly = computed(() => !!state.active && (state.locked.has(state.active) || (isVirtual(state.active) && !host.writesThrough(state.active))))
 
 function run(command: string | Command) {
   if (typeof command === 'string') void host.executeCommand(command)

@@ -118,11 +118,8 @@ import {
   type TabGroup,
   type TabGroupChangeEvent,
   type TabInput,
-  TabInputCustom,
-  TabInputTerminal,
   TabInputText,
   TabInputTextDiff,
-  TabInputWebview,
 } from "./api/tabs.ts";
 import {
   CustomExecution,
@@ -182,22 +179,11 @@ import {
   type WorkspaceFolder,
 } from "./api/types.ts";
 import { isVirtual, pathOf, Uri, uriOf } from "./api/uri.ts";
-import {
-  type CustomReadonlyEditorProvider,
-  ViewColumn,
-  type WebviewOptions,
-  type WebviewPanel,
-  type WebviewViewProvider,
-} from "./api/webview.ts";
+import { ViewColumn } from "./api/columns.ts";
 import type {
-  BrowserPanel,
-  BrowserPanelOptions,
   CodeletApi,
   CommandContribution,
-  ComponentPanel,
-  ComponentPanelOptions,
   ComponentView,
-  CustomEditorContribution,
   Extension,
   ExtensionInfo,
   Port,
@@ -264,14 +250,6 @@ import {
   type WelcomeRegistration,
   type WelcomeSection,
 } from "./host/views.ts";
-import {
-  type CustomEditorRegistration,
-  webviewEntry,
-  type WebviewEntry,
-  webviewPanelEntry,
-  type WebviewPanelEntry,
-  type WebviewServer,
-} from "./host/webview.ts";
 
 /**
  * A task in the air: the entry the chrome draws, and the token whoever presses its close
@@ -438,7 +416,6 @@ export class ExtensionHost {
    * `ready` is what says its own controller has finished adding to it.
    */
   #treeDrag?: { transfer: DataTransfer; ready: Promise<void>; cancel: () => void };
-  #webviewProviders = new Map<string, WebviewViewProvider>();
   /** And the third kind: what a `type: "component"` view is drawn with, held rather than
    * resolved — there is nothing to resolve, the component being the whole of it. */
   #componentViews = new Map<string, ComponentViewEntry>();
@@ -475,23 +452,6 @@ export class ExtensionHost {
   /** Which terminal each of them is in. Beside the list rather than on a `TaskExecution`, whose
    * two members are VSCode's own and stay them ({@link CodeletApi.tasks}). */
   #taskTerminals = new WeakMap<TaskExecution, Terminal>();
-  #webviews = new Map<string, WebviewEntry>();
-  /** The manifests' custom editors, in declaration order. */
-  #customEditors: CustomEditorRegistration[] = [];
-  #customProviders = new Map<string, CustomReadonlyEditorProvider>();
-  /**
-   * The frames open on them, by the editor group showing each and then by path — **an editor's
-   * rather than a file's**, as VSCode has it. A file a manifest claimed is a file first, so it
-   * may be open in the pane and in a window at once, and each of those is its own editor: its
-   * own `resolveCustomEditor` call, its own `WebviewPanel`, its own frame. One entry between
-   * them would be two iframes over one channel, both answering the extension and it talking to
-   * both. The outer key is the shell's own id for the pane, which names the tree as well as the
-   * group, so one file open in two workspaces is two editors too.
-   */
-  #frames = new Map<string, Map<string, WebviewPanelEntry>>();
-  /** The tabs `createWebviewPanel` opened, by the id each was given, and how many there have been. */
-  #panelTabs = new Map<string, WebviewPanelEntry>();
-  #opened = 0;
   /**
    * Every menu place a manifest can write to, which owns itself ({@link ./host/menus.ts}):
    * eleven registries of `contributes.menus` items and the one resolution they share. What
@@ -502,7 +462,6 @@ export class ExtensionHost {
     resource: (path, editor) => this.#contextKeys(path, editor),
     active: (extension) => this.#extensionActive(extension),
     declared: (command) => this.#contributed.get(command),
-    panel: (path) => this.#panelTabs.get(path),
     execute: (command, argument) => void this.executeCommand(command, argument),
     changed: () => this.#extensionChange.fire(),
   });
@@ -628,10 +587,8 @@ export class ExtensionHost {
   #providerChange = new EventEmitter<string>();
   #viewChange = new EventEmitter<string>();
   #extensionChange = new EventEmitter<void>();
-  #webviewChange = new EventEmitter<string>();
   #componentChange = new EventEmitter<string>();
   #welcomeChange = new EventEmitter<void>();
-  #frameChange = new EventEmitter<string>();
   /** The path that changed, in the tree it changed in: a publish into a workspace opened over
    * the reader's own is nothing to the shell showing theirs, nor to an extension pinned home. */
   #diagnosticsChange = new EventEmitter<Happened<string>>();
@@ -722,23 +679,15 @@ export class ExtensionHost {
 
   /**
    * Fires the view id whose view object was created, disposed, or written to — a `TreeView`
-   * or the `WebviewView` a frame's provider was handed, both carrying the chrome around them.
+   * or a `ComponentView`, both carrying the chrome around them.
    */
   readonly onDidChangeView: Event<string> = this.#viewChange.event;
-
-  /** Fires the view id whose webview provider came or went, or wrote another document. */
-  readonly onDidChangeWebview: Event<string> = this.#webviewChange.event;
 
   /** Fires the view id whose component came or went, so a mounted pane draws the other one. */
   readonly onDidChangeComponentView: Event<string> = this.#componentChange.event;
 
   /** Fires when a welcome section's rows moved — a provider registered, answered, or went. */
   readonly onDidChangeWelcome: Event<void> = this.#welcomeChange.event;
-
-  /** Fires the path of a custom editor tab whose frame has something else to show. The path
-   * alone: a pane hearing about a file it is showing re-reads its own frame, and two panes onto
-   * one file waking each other costs a render and asks nobody anything. */
-  readonly onDidChangeCustomEditor: Event<string> = this.#frameChange.event;
 
   /** Fires when an extension was stopped or started, so the chrome re-reads what is there. */
   readonly onDidChangeExtensions: Event<void> = this.#extensionChange.event;
@@ -845,18 +794,6 @@ export class ExtensionHost {
     const configuration = manifest.contributes?.configuration;
     if (configuration && !this.#configurations.has(extension)) {
       this.#configurations.set(extension, this.#settings.declare(configuration));
-    }
-    for (const contribution of manifest.contributes?.customEditors ?? []) {
-      // First declaration wins here as everywhere, and a file matching two of them is the
-      // first that claimed it: VSCode orders those by priority and then asks the reader,
-      // and what asks here is "Reopen Editor With…" after the fact.
-      if (this.#customEditors.some((held) => held.contribution.viewType === contribution.viewType))
-        continue;
-      this.#customEditors.push({
-        extension,
-        contribution,
-        matches: contribution.selector.map(({ filenamePattern }) => glob(filenamePattern)),
-      });
     }
   }
 
@@ -1258,20 +1195,6 @@ export class ExtensionHost {
         registerLocationsView: (show) => this.#lang.registerLocations(show),
         registerMenuItems: (submenuId, items) =>
           this.#menus.registerItems(submenuId, extension, items),
-        createBrowserPanel: (url, title, options) => {
-          const panel = this.#createBrowserPanel(url, title, options);
-          // Hung on the context as well as handed over, as an opened workspace is: an
-          // extension stopped leaves nothing behind that only it could have closed.
-          context.subscriptions.push(new Disposable(() => panel.dispose()));
-          return panel;
-        },
-        createComponentPanel: (title, component, options) => {
-          const panel = this.#createComponentPanel("component", title, component, options);
-          // Hung on the context as well as handed over, as a browser panel is: an extension
-          // stopped leaves no tab behind that only it could have drawn.
-          context.subscriptions.push(new Disposable(() => panel.dispose()));
-          return panel;
-        },
         floatEditor: (spot) => this.#bridge.float(false, spot),
         decorationOf: (path) => this.decorationOf(path),
         onDidChangeFileDecorations: this.onDidChangeFileDecorations,
@@ -1317,13 +1240,6 @@ export class ExtensionHost {
         onDidShowTerminal: this.#terminalShow.event,
         tabs: () => this.#terminalTabs,
         onDidChangeTabs: this.#terminalTabChange.event,
-        editor: (title, component) => {
-          const tab = this.#createComponentPanel("terminal", title, component);
-          // Hung on the context as well as handed over, as a browser panel is: an extension
-          // stopped leaves no tab behind that only it could have drawn.
-          context.subscriptions.push(new Disposable(() => tab.dispose()));
-          return tab;
-        },
         present: (tabs) => {
           this.#terminalTabs = tabs;
           this.#terminalTabChange.fire();
@@ -1773,7 +1689,6 @@ export class ExtensionHost {
         this.#contributed.delete(command);
     }
     this.#menus.remove(extension);
-    this.#customEditors = this.#customEditors.filter((held) => held.extension !== extension);
     // Its languages leave the pair with it, so a file that resolved through one goes back to
     // what its name said before. Whoever is showing it re-reads on the change below, the shell
     // reading `languageOf` in its render.
@@ -1823,9 +1738,6 @@ export class ExtensionHost {
     this.#active = false;
     this.#vscode = undefined;
     this.#contexts.clear();
-    for (const entry of this.#webviews.values()) entry.dispose();
-    this.#webviews.clear();
-    this.#webviewProviders.clear();
     this.#componentViews.clear();
     this.#terminalProfiles.clear();
     this.#shellRunners.clear();
@@ -1842,11 +1754,6 @@ export class ExtensionHost {
     // list and the providers that would have answered for more.
     this.#taskProviders = [];
     this.#taskExecutions = [];
-    for (const open of this.#frames.values()) for (const entry of open.values()) entry.dispose();
-    this.#frames.clear();
-    for (const entry of this.#panelTabs.values()) entry.dispose();
-    this.#panelTabs.clear();
-    this.#customProviders.clear();
     this.#commands.clear();
     this.#providers.clear();
     this.#treeViews.clear();
@@ -1906,8 +1813,6 @@ export class ExtensionHost {
     this.#languageProviderChange.dispose();
     this.#languageChange.dispose();
     this.#viewChange.dispose();
-    this.#webviewChange.dispose();
-    this.#frameChange.dispose();
     this.#extensionChange.dispose();
     this.#scmChange.dispose();
     this.#portChange.dispose();
@@ -2065,23 +1970,21 @@ export class ExtensionHost {
   }
 
   /**
-   * The chrome a view carries, from whichever of the three kinds is filling it — the `TreeView`
-   * an extension created, the `WebviewView` its frame's provider was handed, or the
-   * `ComponentView` a `createComponentView` answered with.
+   * The chrome a view carries, from whichever of the two kinds is filling it — the `TreeView`
+   * an extension created, or the `ComponentView` a `createComponentView` answered with.
    */
   #viewChrome(
     viewId: string,
   ): { title?: string; description?: string; badge?: ViewBadge } | undefined {
     return (
       this.#treeViews.get(viewId)?.view ??
-      this.#webviews.get(viewId)?.view ??
       this.#componentViews.get(viewId)?.view
     );
   }
 
   /**
-   * What a view calls itself, where its extension has renamed it — a `TreeView.title` or a
-   * `WebviewView.title` written over the name the manifest declared. Nothing where neither
+   * What a view calls itself, where its extension has renamed it — a `TreeView.title` written
+   * over the name the manifest declared. Nothing where neither
    * has: a container's heading is its own until one of its views says otherwise, and a
    * `TreeView`'s title starts as that manifest name rather than as nothing.
    */
@@ -2273,73 +2176,6 @@ export class ExtensionHost {
   }
 
   /**
-   * What every frame reads the workbench through — one object rather than one per entry, this
-   * being the same two calls whichever kind of webview is asking.
-   */
-  #webviewServer: WebviewServer = {
-    read: (uri) => this.#readResource(uri),
-    // Said rather than thrown: a link in a document naming a command nobody registered is the
-    // document's own mistake, and an unhandled rejection out of a click is not what it is worth.
-    run: (command, args) =>
-      void this.executeCommand(command, ...args).catch((error: unknown) =>
-        console.warn(`a webview link ran ${command}, which ${reasonOf(error)}`),
-      ),
-  };
-
-  /**
-   * One file's bytes, wherever it is: a document some provider serves — an installed
-   * extension's own files are that — or the tree showing, whose files are text and are
-   * encoded on the way out. The read behind `Webview.asWebviewUri`, and the only one here
-   * that answers bytes.
-   */
-  async #readResource(uri: Uri): Promise<Uint8Array> {
-    const provider = this.#fileSystems.get(uri.scheme);
-    if (provider) return provider.readFile(uri);
-    if (uri.scheme !== "file") throw new Error(`no file system provider for '${uri.scheme}:'`);
-    return encoder.encode(this.#fs.read(uri.path));
-  }
-
-  /**
-   * `WebviewView.show()`: whichever bar this view's container is in, opened onto it — the same
-   * thing a click on its activity bar icon does and what `workbench.view.extension.<id>`
-   * already ran. Nothing for a view no container holds.
-   */
-  #showView(viewId: string): void {
-    const places = [
-      [this.containers, (id: string) => this.#bridge.reveal(id)],
-      [this.panels, (id: string) => this.#bridge.panel(id)],
-      [this.secondaries, (id: string) => this.#bridge.secondary(id)],
-    ] as const;
-    for (const [registrations, open] of places) {
-      const found = registrations.find(({ views }) => views.some((view) => view.id === viewId));
-      if (found) return open(found.container.id);
-    }
-  }
-
-  /**
-   * The frame's side of a webview view, resolved the first time one is asked for: a provider
-   * builds its document when the view mounts rather than at activation, as VSCode's does.
-   * Nothing for a view no provider was registered for, which is what leaves the welcome up.
-   */
-  webview(viewId: string): WebviewEntry | undefined {
-    const provider = this.#webviewProviders.get(viewId);
-    if (!provider) return undefined;
-    const held = this.#webviews.get(viewId);
-    if (held) return held;
-    const entry = webviewEntry(
-      viewId,
-      () => this.#shown.has(viewId),
-      () => this.#webviewChange.fire(viewId),
-      () => this.#viewChange.fire(viewId),
-      () => this.#showView(viewId),
-      this.#webviewServer,
-    );
-    this.#webviews.set(viewId, entry);
-    void provider.resolveWebviewView(entry.view);
-    return entry;
-  }
-
-  /**
    * What a `type: "component"` view is drawn with: what its extension registered, or the one
    * it carries beside its manifest until it does. Nothing for a view with neither, which is
    * what leaves the welcome up.
@@ -2376,122 +2212,12 @@ export class ExtensionHost {
   setViewVisible(viewId: string, visible: boolean): void {
     if (visible) this.#shown.add(viewId);
     else this.#shown.delete(viewId);
-    this.#webviews.get(viewId)?.visibilityChanged();
-  }
-
-  /**
-   * Which extension shows this file itself, if a manifest claimed it — the one thing the
-   * workbench asks before it decides a tab is a frame rather than a document. Static, and so
-   * the same answer on a server as in a browser, which is what keeps the markup hydratable.
-   *
-   * A document a `FileSystemProvider` serves is never claimed: a custom editor opens a file,
-   * and what those carry is a scheme rather than a path in the tree.
-   */
-  customEditorOf(path: string): CustomEditorContribution | undefined {
-    if (isVirtual(path)) return undefined;
-    const name = relative(path);
-    return this.#customEditors.find(({ matches }) => matches.some((match) => match.test(name)))
-      ?.contribution;
-  }
-
-  /**
-   * The frame's side of one custom editor tab, built the first time it is asked for and kept
-   * for as long as that tab is open. Nothing for a file no manifest claimed — that is a
-   * document, and the editor is what shows it.
-   *
-   * `group` is which editor is asking ({@link #frames}): a second pane onto the same file gets
-   * a frame of its own and its own `resolveCustomEditor`, which is what VSCode does.
-   *
-   * An entry exists before anything has resolved one and before a provider has even been
-   * registered: contributions are static where activation is not, so the tab is a frame from
-   * the first render on either side of a hydration and what fills it arrives after.
-   */
-  customEditor(path: string, group: string): WebviewPanelEntry | undefined {
-    const contribution = this.customEditorOf(path);
-    if (!contribution) return undefined;
-    const held = this.#frames.get(group)?.get(path);
-    if (held) return held;
-    // Nothing new once this host is going: what asks is a shell being unmounted around it,
-    // through a listener whose own cleanup has not run yet, and a frame built here would be
-    // one nothing could ever resolve or take down again.
-    if (this.#closed) return undefined;
-    // Named after the file it is showing, as VSCode names a custom editor's panel.
-    const entry = webviewPanelEntry(
-      contribution.viewType,
-      basename(path),
-      () => this.#frameChange.fire(path),
-      {
-        // That editor's tab as well: a pane in the background revealing its own frame is
-        // asking to be looked at, where the same call with no group would open a second
-        // editor onto the file in whichever pane the reader was last in.
-        reveal: () => this.#bridge.open(path, undefined, undefined, group),
-        // That editor's tab and not the file's: an extension disposing one panel is closing
-        // one editor, where a panel it opened for itself has one home and closes wherever it
-        // is showing ({@link #createWebviewPanel}). Through `close` rather than `closeTabs`,
-        // which is the reader's own gesture and asks about anything unsaved: a frame has
-        // nothing to save, and the file under a claimed tab may still be wearing a dot.
-        dispose: () => this.#bridge.close(path, group),
-      },
-      this.#webviewServer,
-    );
-    const open = this.#frames.get(group) ?? new Map<string, WebviewPanelEntry>();
-    this.#frames.set(group, open.set(path, entry));
-    this.#resolveCustomEditor(path, group, entry);
-    return entry;
-  }
-
-  /**
-   * Asked and not waited on, as a view's provider is: what it produces reaches the frame
-   * through the entry, and what it fails with reaches the tab the same way. Called again when
-   * a provider registers, which is what fills a tab that was open before its extension was.
-   */
-  #resolveCustomEditor(path: string, group: string, entry: WebviewPanelEntry): void {
-    const provider = this.#customProviders.get(entry.panel.viewType);
-    if (!provider) return;
-    entry.taken();
-    void (async () => {
-      const opened = await provider.openCustomDocument(uriOf(path));
-      // The tab may have closed, or the provider gone, while it was being answered.
-      if (this.#frames.get(group)?.get(path) !== entry) return opened.dispose();
-      entry.hold(opened);
-      await provider.resolveCustomEditor(opened, entry.panel);
-    })().catch((error: unknown) => {
-      if (this.#frames.get(group)?.get(path) === entry) entry.fail(reasonOf(error));
-    });
-  }
-
-  /**
-   * A tab closing takes its frame with it, as it takes a document a provider served — that
-   * editor's alone, so closing one of two panes onto a claimed file takes one frame and leaves
-   * the other drawing.
-   */
-  closeCustomEditor(path: string, group: string): void {
-    const open = this.#frames.get(group);
-    const entry = open?.get(path);
-    if (!open || !entry) return;
-    open.delete(path);
-    if (open.size === 0) this.#frames.delete(group);
-    entry.dispose();
-  }
-
-  /** And a whole pane going — a window closed, or emptied and dropped — taking every frame it
-   * was drawing with it, there being no editor left for one to belong to. */
-  closeGroup(group: string): void {
-    const open = this.#frames.get(group);
-    if (!open) return;
-    this.#frames.delete(group);
-    for (const entry of open.values()) entry.dispose();
   }
 
   /**
    * What the buttons at the right of the tab bar are for the tab showing: every `editor/title`
    * item in the `navigation` group whose `when` holds and whose extension is running, against
    * the command's own title and icon.
-   *
-   * A tab an extension opened for itself is a frame over no file, so what a `when` reads there
-   * is the one thing such a tab is: `activeWebviewPanelId`, VSCode's own key for which webview
-   * has the editor, and none of the five a file would set. This is the way back from a preview
-   * to the thing being previewed, which is a button no resource could have carried.
    *
    * Read in the render on both sides of a hydration, and so from manifests alone: a command
    * nothing went on to register is still drawn, where the palette leaves one out. Contributions
@@ -2606,15 +2332,8 @@ export class ExtensionHost {
    * being where a gesture about *the* file does ({@link titleActions}).
    *
    * A command run from one is handed that tab's `Uri`, as a context menu's is: a button in the
-   * third tab is about the third file, whatever the pane is showing ({@link tabArgument}).
-   *
-   * A tab an extension opened for itself has no resource, and here — unlike the right-click,
-   * which draws rows about a file — it is read all the same, against what such a tab is
-   * ({@link panelKeys}), as the bar reads it ({@link titleActions}). Every key this place sets
-   * is about the tab rather than about the editor, `resourceLangId` included, so VSCode's name
-   * for the panel one is read here as "the panel this tab is showing". It is what puts a
-   * preview's way back to its file, and the HTML preview's lock, in the preview's own tab
-   * rather than in a bar over whichever of them has the editor.
+   * third tab is about the third file, whatever the pane is showing. Every key this place
+   * sets is about the tab rather than about the editor, `resourceLangId` included.
    *
    * No overflow — a tab is one row of text and cannot grow a `…` — so every group draws, in
    * `group@order` order, and a manifest putting three items here has put three icons in every
@@ -2622,20 +2341,6 @@ export class ExtensionHost {
    */
   tabButtons(path: string): TitleAction[] {
     return this.#menus.tabButtons(path);
-  }
-
-  /**
-   * What a button in that tab hands the command it runs: the tab's own `Uri`, which is what
-   * VSCode hands a menu item drawn on a resource — or, for a tab an extension opened for
-   * itself, the `WebviewPanel` it is showing, that being the whole of what such a tab is.
-   *
-   * The panel rather than nothing, because the point of this place is that a button is about
-   * the tab it is in: two previews open is two tabs each carrying their own way back, and a
-   * command handed the panel acts on the one that was clicked rather than on whichever of them
-   * happens to be visible.
-   */
-  tabArgument(path: string): Uri | WebviewPanel {
-    return this.#panelTabs.get(path)?.panel ?? uriOf(path);
   }
 
   /**
@@ -2896,125 +2601,6 @@ export class ExtensionHost {
       resourceFilename: name,
       resourceExtname: dot > 0 ? name.slice(dot) : "",
       resourceScheme: uriOf(path).scheme,
-    };
-  }
-
-  /**
-   * The frame's side of a tab an extension opened for itself, if this tab is one. A lookup
-   * and no more: a panel exists because something created it, where a custom editor's is
-   * built on being asked for.
-   */
-  webviewPanel(path: string): WebviewPanelEntry | undefined {
-    return this.#panelTabs.get(path);
-  }
-
-  /** As {@link closeCustomEditor} is for the other kind: the tab closing disposes the panel. */
-  closeWebviewPanel(path: string): void {
-    const entry = this.#panelTabs.get(path);
-    if (!entry) return;
-    this.#panelTabs.delete(path);
-    entry.dispose();
-  }
-
-  /**
-   * A tab of the extension's own. The id is the workbench's rather than a file's — nothing in
-   * the tree is showing here — and it carries a scheme, so it can never be read as a path.
-   */
-  #createWebviewPanel(viewType: string, title: string, options?: WebviewOptions): WebviewPanel {
-    const path = `webview-panel:/${++this.#opened}`;
-    const entry: WebviewPanelEntry = webviewPanelEntry(
-      viewType,
-      title,
-      () => this.#frameChange.fire(path),
-      { reveal: () => this.#bridge.open(path), dispose: () => this.#bridge.close(path) },
-      this.#webviewServer,
-    );
-    if (options) entry.panel.webview.options = options;
-    this.#panelTabs.set(path, entry);
-    // Nobody is going to resolve this one: the extension that opened it is what fills it, so
-    // the tab waits rather than reading as a frame nothing answers for.
-    entry.taken();
-    this.#bridge.open(path);
-    return entry.panel;
-  }
-
-  /**
-   * The same tab over a page somebody else is serving ({@link CodeletApi.window}). A scheme of
-   * its own, so a reader looking at a tab list can tell the two apart, and the same `#panelTabs`
-   * either way: the strip, the title, the close and the disposal are a frame tab's whichever
-   * kind of document it holds.
-   */
-  #createBrowserPanel(url: string, title: string, options?: BrowserPanelOptions): BrowserPanel {
-    const path = `browser:/${++this.#opened}`;
-    const entry: WebviewPanelEntry = webviewPanelEntry(
-      "codelet.browser",
-      title,
-      () => this.#frameChange.fire(path),
-      { reveal: () => this.#bridge.open(path), dispose: () => this.#bridge.close(path) },
-      this.#webviewServer,
-      options,
-    );
-    entry.setUrl(url);
-    this.#panelTabs.set(path, entry);
-    entry.taken();
-    this.#bridge.open(path);
-    return {
-      get url() {
-        return entry.url ?? url;
-      },
-      set url(next: string) {
-        entry.setUrl(next);
-      },
-      reload: () => entry.reload(),
-      reveal: () => entry.panel.reveal(),
-      dispose: () => entry.panel.dispose(),
-      onDidDispose: entry.panel.onDidDispose,
-    };
-  }
-
-  /**
-   * A tab the pane mounts a component in rather than a frame — `codelet.window.createComponentPanel`
-   * and, with `terminal` for its scheme, `codelet.terminal.editor`. The same `#panelTabs` as the
-   * two frames above and a scheme of its own again, so it is told apart in a tab list and can
-   * never be read as a path — what differs is only what fills it, which is the workbench's own
-   * tree rather than an iframe.
-   *
-   * The scheme is what {@link #tabInput} reads: a shell is `TabInputTerminal`, VSCode's own name
-   * for the same tab, and everything else is a `TabInputWebview` under a `viewType` nobody asked
-   * for and nobody can usefully read back.
-   */
-  #createComponentPanel(
-    kind: "terminal" | "component",
-    title: string,
-    component: ViewComponent,
-    options?: ComponentPanelOptions,
-  ): ComponentPanel {
-    const path = `${kind}:/${++this.#opened}`;
-    const entry: WebviewPanelEntry = webviewPanelEntry(
-      `codelet.${kind}`,
-      title,
-      () => this.#frameChange.fire(path),
-      { reveal: () => this.#bridge.open(path), dispose: () => this.#bridge.close(path) },
-      this.#webviewServer,
-      // Neither kind has a filename to read a glyph off, and the strip would otherwise draw the
-      // plain page a title nothing recognises falls back to. A shell's is the terminal's own
-      // stroke and no caller's business; anything else says what it is wearing or wears that.
-      { icon: kind === "terminal" ? "terminal" : options?.icon },
-    );
-    entry.setComponent(component);
-    this.#panelTabs.set(path, entry);
-    entry.taken();
-    this.#bridge.open(path);
-    return {
-      get title() {
-        return entry.title;
-      },
-      set title(next: string) {
-        entry.panel.title = next;
-      },
-      reveal: () => entry.panel.reveal(),
-      dispose: () => entry.panel.dispose(),
-      onDidDispose: entry.panel.onDidDispose,
     };
   }
 
@@ -3947,13 +3533,7 @@ export class ExtensionHost {
       ) {
         groupsChanged.push(this.#tabGroup(group.id));
       }
-      // Which frame the reader is working in — `WebviewPanel.active`, which is `visible` and
-      // this. The pane itself never decides: it is drawing its own tab either way, and whether
-      // it is the pane with the reader is one question with one answer, which is this.
-      const editor = `${this.workspace.id}:${group.id}`;
       for (const one of group.tabs) {
-        const frame = this.#frames.get(editor)?.get(one.path) ?? this.#panelTabs.get(one.path);
-        frame?.setActive(Boolean(group.active && one.active));
         const was = held?.tabs.find((tab) => tab.path === one.path);
         if (!was) opened.push(this.#tab(group.id, one.path));
         else if (!sameTab(was, one)) changed.push(this.#tab(group.id, one.path));
@@ -4076,11 +3656,10 @@ export class ExtensionHost {
      * reads as none of the three, which is what a tab that is gone is. */
     const of = () =>
       this.#openGroups.find((one) => one.id === group)?.tabs.find((one) => one.path === path);
-    const label = () => this.webviewPanel(path)?.title ?? basename(uriOf(path).path);
+    const label = () => basename(uriOf(path).path);
     const inGroup = () => this.#tabGroup(group);
     const input = () => this.#tabInput(path);
     const tab: Tab = {
-      // A panel is named by whoever opened it; everything else by the file it is showing.
       get label() {
         return label();
       },
@@ -4106,33 +3685,11 @@ export class ExtensionHost {
     return tab;
   }
 
-  /**
-   * What that tab is showing. Read per access rather than held: an extension that starts
-   * while its file is open is a document that becomes a frame, and a tab reopened as text —
-   * "Reopen Editor With…" — is the same file read the other way.
-   */
+  /** What that tab is showing: a comparison is what its address says it is, and anything else
+   * is a document. */
   #tabInput(path: string): TabInput {
-    const panel = this.webviewPanel(path);
-    // A tab the pane draws rather than frames is a shell where the scheme says so
-    // ({@link CodeletApi.terminal.editor}), which is VSCode's own name for that tab and the one
-    // thing an extension reading this could tell from a `viewType` it has no way to know. Every
-    // other component tab ({@link CodeletApi.window.createComponentPanel}) is a webview to
-    // whoever is reading tabs: an extension opened it and fills it itself, which is the whole of
-    // what the answer says either way.
-    if (panel) {
-      return panel.component && path.startsWith("terminal:")
-        ? new TabInputTerminal()
-        : new TabInputWebview(panel.panel.viewType);
-    }
-    // Before the claim below, which never answers for a path carrying a scheme anyway: a
-    // comparison is what its address says it is and nothing may take the tab from it.
     const diff = diffOf(path);
-    if (diff) return new TabInputTextDiff(diff.left, diff.right);
-    const uri = uriOf(path);
-    const claimed = this.#everyTab().find((one) => one.path === path)?.asText
-      ? undefined
-      : this.customEditorOf(path);
-    return claimed ? new TabInputCustom(uri, claimed.viewType) : new TabInputText(uri);
+    return diff ? new TabInputTextDiff(diff.left, diff.right) : new TabInputText(uriOf(path));
   }
 
   /**
@@ -4569,14 +4126,13 @@ export class ExtensionHost {
   }
 
   /**
-   * The third kind of view, and the one call behind both halves of it: `registerComponentView`
+   * The second kind of view, and the one call behind both halves of it: `registerComponentView`
    * hands back the same object read as the `Disposable` it is, so a caller with nothing to
    * write beside the heading pays for nothing and there is one path to keep right.
    *
    * The two events it fires are the two things that moved — the component the pane draws
    * ({@link onDidChangeComponentView}) and the chrome around it ({@link onDidChangeView}) —
-   * which is the split a `WebviewView`'s `description` is already written on: rebuilding the
-   * pane to change a count would throw whatever it is holding away.
+   * so changing a count does not rebuild the pane and throw away whatever it is holding.
    */
   #createComponentView(viewId: string, component: ViewComponent): ComponentView {
     const fire = () => this.#viewChange.fire(viewId);
@@ -5588,63 +5144,6 @@ export class ExtensionHost {
         },
         registerTreeDataProvider: (viewId, provider) => this.#registerProvider(viewId, provider),
         createTreeView: (viewId, options) => this.#createTreeView(viewId, options),
-        registerWebviewViewProvider: (viewId, provider) => {
-          this.#webviewProviders.set(viewId, provider);
-          this.#webviewChange.fire(viewId);
-          return new Disposable(() => {
-            if (this.#webviewProviders.get(viewId) !== provider) return;
-            this.#webviewProviders.delete(viewId);
-            // A frame outliving its provider would be a document nothing answers for.
-            this.#webviews.get(viewId)?.dispose();
-            this.#webviews.delete(viewId);
-            this.#webviewChange.fire(viewId);
-            // What it said beside the heading and on the icon goes with it.
-            this.#viewChange.fire(viewId);
-          });
-        },
-        // A second provider for one `viewType` is what VSCode throws for as well, and for the
-        // reason a second file system provider does: it would be registered where nothing
-        // could ever reach it, the first having already claimed every file that matches.
-        registerCustomEditorProvider: (viewType, provider) => {
-          if (this.#customProviders.has(viewType)) {
-            throw new Error(`a custom editor provider for '${viewType}' is already registered`);
-          }
-          this.#customProviders.set(viewType, provider);
-          // A tab open on one of its files has been waiting for exactly this — every editor
-          // showing one, each resolved for itself.
-          for (const [group, open] of this.#frames) {
-            for (const [path, entry] of open) {
-              if (entry.panel.viewType === viewType) this.#resolveCustomEditor(path, group, entry);
-            }
-          }
-          return new Disposable(() => {
-            if (this.#customProviders.get(viewType) !== provider) return;
-            this.#customProviders.delete(viewType);
-            // A frame outliving its provider would be a document nothing answers for. The tab
-            // stays and asks again, which is what starting the extension back up fills.
-            // A copy, not the map: what each `fire` reaches is a tab that asks for its frame
-            // straight back, and a `Map` iterator visits what was appended while it ran — so
-            // the rebuilt entry would land at the end of this same loop, be taken down, be
-            // asked for again, and the page would stop here for good. Both levels are copied,
-            // an editor asking again writing into the inner one.
-            for (const [group, open] of Array.from(this.#frames)) {
-              for (const [path, entry] of Array.from(open)) {
-                if (entry.panel.viewType !== viewType) continue;
-                open.delete(path);
-                // Only while this is still the map that pane is filling: an editor that has
-                // already asked for its frame back put a fresh one at that key, and emptying
-                // this one is no reason to drop that.
-                if (open.size === 0 && this.#frames.get(group) === open) this.#frames.delete(group);
-                entry.dispose();
-                this.#frameChange.fire(path);
-              }
-            }
-          });
-        },
-        // `showOptions` is taken and dropped: a panel lands in the group the reader is in, and
-        // no column addresses another.
-        createWebviewPanel: (viewType, title, _showOptions, options) =>
-          this.#createWebviewPanel(viewType, title, options),
         // Both of VSCode's overloads through one implementation: the id is the first argument
         // where a caller named one, and `""` where the alignment is what they led with.
         createStatusBarItem: (
@@ -5831,11 +5330,8 @@ export class ExtensionHost {
       StatusBarAlignment,
       ProgressLocation,
       LanguageStatusSeverity,
-      TabInputCustom,
-      TabInputTerminal,
       TabInputText,
       TabInputTextDiff,
-      TabInputWebview,
       TerminalProfile,
       TerminalExitReason,
       Task,

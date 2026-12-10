@@ -4,7 +4,6 @@ import { computed, ref } from 'vue'
 import { EXPLORER, useHostEvent, useViews, useWorkbench } from '../shell.ts'
 import ExplorerView from './ExplorerView.vue'
 import TreeView from './TreeView.vue'
-import WebviewView from './WebviewView.vue'
 
 const workbench = useWorkbench()
 const { host, state } = workbench
@@ -52,8 +51,7 @@ const creating = ref(0)
     <ExplorerView v-if="state.view === EXPLORER" :filtering="filtering" :creating="creating" />
     <template v-else>
       <template v-for="view in contributed" :key="view.id">
-        <WebviewView v-if="view.type === 'webview'" :view="view" />
-        <div v-else-if="view.type === 'component'" class="flex flex-col flex-1 min-h-0">
+        <div v-if="view.type === 'component'" class="flex flex-col flex-1 min-h-0">
           <component :is="componentOf(view.id)" />
         </div>
         <TreeView v-else :view="view" />

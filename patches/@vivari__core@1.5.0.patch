@@ -1,7 +1,39 @@
-diff --git a/dist/assets/process-worker-CtNkND-0.js b/dist/assets/process-worker-CtNkND-0.js
-index 8b19f1b6e2d7f651a57f3687ff85d35fc3420dc5..060233cf0c1339eb4f365aa51f9a6c51677f5ef2 100644
+diff --git a/dist/assets/debugger-CF9EELLk.js b/dist/assets/debugger-CF9EELLk-1.js
+similarity index 99%
+rename from dist/assets/debugger-CF9EELLk.js
+rename to dist/assets/debugger-CF9EELLk-1.js
+index b498f85975780d6932d2fdcdbce3f56138e2e1c3..1b0f3368b82a17cd5aecb1557fdab29e1c065fa2 100644
+--- a/dist/assets/debugger-CF9EELLk.js
++++ b/dist/assets/debugger-CF9EELLk-1.js
+@@ -1,4 +1,4 @@
+-import { n as scriptUrlToPath, t as pathToScriptUrl } from "./process-worker-CtNkND-0.js";
++import { n as scriptUrlToPath, t as pathToScriptUrl } from "./process-worker-CtNkND-1.js";
+ //#region ../runtime/vendor/acorn.mjs
+ var astralIdentifierCodes = [
+ 	509,
+diff --git a/dist/assets/kernel-worker-B7U0INMM.js b/dist/assets/kernel-worker-B7U0INMM-1.js
+similarity index 99%
+rename from dist/assets/kernel-worker-B7U0INMM.js
+rename to dist/assets/kernel-worker-B7U0INMM-1.js
+index 41bc129956a0c241d2c121c6679eb2e0e7c870b2..6855d82273c637d8538fb1bab78f3f2ee4dfa6b9 100644
+--- a/dist/assets/kernel-worker-B7U0INMM.js
++++ b/dist/assets/kernel-worker-B7U0INMM-1.js
+@@ -9604,7 +9604,7 @@ async function boot() {
+ 	const spawnWorker = (info) => {
+ 		const worker = new Worker(new URL(
+ 			/* @vite-ignore */
+-			"/assets/process-worker-CtNkND-0.js",
++			"/assets/process-worker-CtNkND-1.js",
+ 			"" + import.meta.url
+ 		), {
+ 			type: "module",
+diff --git a/dist/assets/process-worker-CtNkND-0.js b/dist/assets/process-worker-CtNkND-1.js
+similarity index 99%
+rename from dist/assets/process-worker-CtNkND-0.js
+rename to dist/assets/process-worker-CtNkND-1.js
+index 8b19f1b6e2d7f651a57f3687ff85d35fc3420dc5..185629863d8c27a40f71570c28b79212c8556305 100644
 --- a/dist/assets/process-worker-CtNkND-0.js
-+++ b/dist/assets/process-worker-CtNkND-0.js
++++ b/dist/assets/process-worker-CtNkND-1.js
 @@ -2228,13 +2228,16 @@ function createFsBinding({ sys: rawSys, process }) {
  			}
  		},
@@ -21,7 +53,77 @@ index 8b19f1b6e2d7f651a57f3687ff85d35fc3420dc5..060233cf0c1339eb4f365aa51f9a6c51
  			}
  		},
  		existsSync(path) {
-@@ -111693,6 +111696,10 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
+@@ -70222,7 +70225,7 @@ function importMetaSource(fileUrl, filename) {
+ 	return "const __oc_meta={url:" + J(fileUrl) + ",filename:" + J(fp) + ",dirname:" + J(dir) + ",resolve:function(s){if(!__oc_require.resolve)return s;var r=__oc_require.resolve(s);if(typeof r!=='string')return r;if(r.charAt(0)==='/')return 'file://'+r.split('/').map(function(c){return encodeURIComponent(c).replace(/%(40|3A|24|26|2B|2C|3B|3D)/g,decodeURIComponent).replace(/~/g,'%7E');}).join('/');if(/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(r))return r;var n=typeof process!=='undefined'&&process.binding?process.binding('natives'):null;return n&&Object.prototype.hasOwnProperty.call(n,r)?'node:'+r:r;}};if(globalThis.Bun){__oc_meta.path=" + J(fp) + ";__oc_meta.dir=" + J(dir) + ";__oc_meta.file=" + J(file) + ";__oc_meta.resolveSync=function(s,p){if(!__oc_require.resolve)throw new Error(" + J("import.meta.resolveSync is unavailable: this module was loaded by a require with no resolver attached") + ");if(p===undefined||p===null)return __oc_require.resolve(s);var b=String(p);if(b.slice(0,7)==='file://')b=b.slice(7);var i=b.lastIndexOf('/');return __oc_require.resolve(s,{paths:[i>0?b.slice(0,i):(i===0?'/':'.')]});};Object.defineProperty(__oc_meta,'env',{enumerable:true,configurable:true,get:function(){var p=globalThis.process;if(!p)throw new Error(" + J("import.meta.env is unavailable: this realm has no process object") + ");return p.env;}});Object.defineProperty(__oc_meta,'main',{enumerable:true,configurable:true,get:function(){if(!__oc_require||!('main' in __oc_require))throw new Error(" + J("import.meta.main cannot be determined: this module was loaded by a require without the loader's entry-module link, so the runtime does not know which module is the process entrypoint") + ");return __oc_require.main===__oc_module;}});}";
+ }
+ function helpers(fileUrl, filename) {
+-	return "const __oc_def=function(m){return m&&m.__esModule&&'default' in m?m.default:m;};const __oc_ns=function(m){if(m&&m.__esModule)return m;var ns=Object.create(null);if(m)for(var k of Object.keys(m)){Object.defineProperty(ns,k,{enumerable:true,configurable:true,get:(function(k){return function(){return m[k];};})(k)});}ns.default=m;Object.defineProperty(ns,'__esModule',{value:true});return ns;};const __oc_star=function(e,m){if(m)for(var k of Object.keys(m)){if(k!=='default'&&!(k in e))Object.defineProperty(e,k,{enumerable:true,configurable:true,get:(function(k){return function(){return m[k];};})(k)});}};const __oc_import=function(s){return Promise.resolve().then(function(){return __oc_ns(__oc_require(s));});};" + importMetaSource(fileUrl, filename);
++	return "const __oc_def=function(m){return m&&m.__esModule&&'default' in m?m.default:m;};const __oc_ns=function(m){var __oc_v=globalThis.__ocEsmNamespace&&globalThis.__ocEsmNamespace(m);if(__oc_v)return __oc_v;if(m&&m.__esModule)return m;var ns=Object.create(null);if(m)for(var k of Object.keys(m)){Object.defineProperty(ns,k,{enumerable:true,configurable:true,get:(function(k){return function(){return m[k];};})(k)});}ns.default=m;Object.defineProperty(ns,'__esModule',{value:true});return ns;};const __oc_star=function(e,m){if(m)for(var k of Object.keys(m)){if(k!=='default'&&!(k in e))Object.defineProperty(e,k,{enumerable:true,configurable:true,get:(function(k){return function(){return m[k];};})(k)});}};const __oc_import=function(s){return Promise.resolve().then(function(){return __oc_ns(__oc_require(s));});};" + importMetaSource(fileUrl, filename);
+ }
+ function skipQuoted$1(src, i) {
+ 	const q = src[i++];
+@@ -70551,7 +70554,7 @@ function rewriteCjsDynamicImport(source, filename) {
+ 		text: "__oc_import"
+ 	});
+ 	if (!edits.length) return null;
+-	return "const __oc_import=function(s){return Promise.resolve().then(function(){var m=require(s);if(m&&m.__esModule)return m;var ns=Object.create(null);if(m&&(typeof m==='object'||typeof m==='function'))for(var k of Object.keys(m))ns[k]=m[k];ns.default=m;return ns;});};" + applyEdits(source, edits);
++	return "const __oc_import=function(s){return Promise.resolve().then(function(){var m=require(s);var __oc_v=globalThis.__ocEsmNamespace&&globalThis.__ocEsmNamespace(m);if(__oc_v)return __oc_v;if(m&&m.__esModule)return m;var ns=Object.create(null);if(m&&(typeof m==='object'||typeof m==='function'))for(var k of Object.keys(m))ns[k]=m[k];ns.default=m;return ns;});};" + applyEdits(source, edits);
+ }
+ /**
+ * Rewrite dynamic `import()` in a FUNCTION-CONSTRUCTOR BODY so it routes through
+@@ -70707,7 +70710,7 @@ function transpileEsm(source, filename) {
+ 		exportGetters.push("Object.defineProperty(__oc_exports," + JSON.stringify(ex.n) + ",{enumerable:true,configurable:true,get:function(){return " + local + ";}});");
+ 	}
+ 	const metaPath = fileMetaPath(filename);
+-	const head = helpers(fileUrlFor(metaPath), metaPath) + "try{Object.defineProperty(__oc_exports,'__esModule',{value:true,configurable:true});}catch(_e){try{__oc_exports.__esModule=true;}catch(__e){}}" + exportGetters.join("") + prelude.join("");
++	const head = helpers(fileUrlFor(metaPath), metaPath) + "try{Object.defineProperty(__oc_exports,'__esModule',{value:true,configurable:true});}catch(_e){try{__oc_exports.__esModule=true;}catch(__e){}}if(globalThis.__ocMarkEsm)globalThis.__ocMarkEsm(__oc_exports);" + exportGetters.join("") + prelude.join("");
+ 	const tail = cjsOverride ? "\n;__oc_module.exports=" + cjsOverride + ";" : "";
+ 	return head + applyEdits(source, edits) + tail;
+ }
+@@ -70858,7 +70861,7 @@ function transpileEsmLive(source, filename) {
+ 	}
+ 	let body = applyEdits(source, edits).replace(/^\uFEFF?\s*(["'])use strict\1\s*;?/, "");
+ 	const metaPath = fileMetaPath(filename);
+-	const head = helpers(fileUrlFor(metaPath), metaPath) + "try{Object.defineProperty(__oc_exports,'__esModule',{value:true,configurable:true});}catch(_e){try{__oc_exports.__esModule=true;}catch(__e){}}const __oc_live=Object.create(null);" + reexportEarly.join("") + prelude.join("") + liveDefs.join("");
++	const head = helpers(fileUrlFor(metaPath), metaPath) + "try{Object.defineProperty(__oc_exports,'__esModule',{value:true,configurable:true});}catch(_e){try{__oc_exports.__esModule=true;}catch(__e){}}if(globalThis.__ocMarkEsm)globalThis.__ocMarkEsm(__oc_exports);const __oc_live=Object.create(null);" + reexportEarly.join("") + prelude.join("") + liveDefs.join("");
+ 	const tail = cjsOverride ? "\n;__oc_module.exports=" + cjsOverride + ";" : "";
+ 	return head + "with(__oc_live){" + localGetters.join("") + body + "\n}" + tail;
+ }
+@@ -111658,6 +111661,24 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
+ 	try {
+ 		if (!Object.getOwnPropertyDescriptor(globalThis, "fs")) globalThis.fs = vvRootRequire("fs");
+ 	} catch {}
++	// Our transpiled ESM marks its exports object `__esModule`, for CJS that requires it
++	// (as Node's require(esm) does). A namespace, from `import * as ns` or `import()`, must
++	// not carry it: Node's has no `__esModule` and its Symbol.toStringTag is "Module".
++	// vite-node reads `__esModule` on a namespace's `default` and then uses that in place of
++	// the module, so `import { z } from 'zod'` (zod's default is its namespace) was undefined.
++	// Each ESM module registers its exports here, and gets a view that hides the flag.
++	const esmNamespaces = new WeakMap();
++	const esmNamespaceHandler = {
++		get: (t, k) => k === Symbol.toStringTag ? "Module" : k === "__esModule" ? void 0 : t[k],
++		has: (t, k) => k === Symbol.toStringTag || k !== "__esModule" && k in t,
++		ownKeys: (t) => Reflect.ownKeys(t).filter((k) => k !== "__esModule"),
++		getOwnPropertyDescriptor: (t, k) => k === "__esModule" ? void 0 : Reflect.getOwnPropertyDescriptor(t, k)
++	};
++	globalThis.__ocMarkEsm = (exports) => {
++		const flag = Object.getOwnPropertyDescriptor(exports, "__esModule");
++		if (flag && flag.configurable && Object.isExtensible(exports)) esmNamespaces.set(exports, new Proxy(exports, esmNamespaceHandler));
++	};
++	globalThis.__ocEsmNamespace = (m) => m && typeof m === "object" ? esmNamespaces.get(m) : void 0;
+ 	globalThis.__ocImport = (spec) => Promise.resolve().then(() => {
+ 		const s = String(spec);
+ 		let m;
+@@ -111667,6 +111688,8 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
+ 			if (e && e.code === "MODULE_NOT_FOUND") m = vvRootRequire(s);
+ 			else throw e;
+ 		}
++		const view = globalThis.__ocEsmNamespace(m);
++		if (view) return view;
+ 		if (m && m.__esModule) return m;
+ 		const ns = Object.create(null);
+ 		if (m && (typeof m === "object" || typeof m === "function")) for (const k of Object.keys(m)) ns[k] = m[k];
+@@ -111693,6 +111716,10 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
  	Module.Module = Module;
  	Module.createRequire = Module.createRequire || ((from) => moduleSystem.makeRequire(path.dirname(typeof from === "string" ? from : "/")));
  	Module.runMain = (entry) => moduleSystem.runMain(entry);
@@ -32,3 +134,25 @@ index 8b19f1b6e2d7f651a57f3687ff85d35fc3420dc5..060233cf0c1339eb4f365aa51f9a6c51
  	Module.enableCompileCache = () => ({ status: 0 });
  	Module.flushCompileCache = () => {};
  	Module.getCompileCacheDir = () => null;
+@@ -111830,7 +111857,7 @@ function createRuntime({ ctrl, data, notify, pid = 1, ppid = 0, argv = [], env =
+ 		*/
+ 		async run(entry) {
+ 			if (debugEnabled && !__dbg) try {
+-				const { createDebugger } = await import("./debugger-CF9EELLk.js");
++				const { createDebugger } = await import("./debugger-CF9EELLk-1.js");
+ 				const { makeDebugViews, readDebugCommandBlocking } = await Promise.resolve().then(() => debug_exports);
+ 				const views = makeDebugViews(debug.sab);
+ 				__dbg = createDebugger({
+diff --git a/dist/index.js b/dist/index.js
+index 754f5de4243f3e6f8c75e4c30a5b91369eb5c936..f9575222be3e314bf63f58048ab09e30c24260c7 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -103,7 +103,7 @@ var KernelBridge = class {
+ 		this.documentIsolationPolicy = options.documentIsolationPolicy;
+ 		this.worker = new Worker(new URL(
+ 			/* @vite-ignore */
+-			"/assets/kernel-worker-B7U0INMM.js",
++			"/assets/kernel-worker-B7U0INMM-1.js",
+ 			"" + import.meta.url
+ 		), {
+ 			type: "module",

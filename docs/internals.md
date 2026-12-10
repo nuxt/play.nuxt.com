@@ -225,12 +225,13 @@ network the 31.5 MB download overlaps the ~0.4 s boot and then delays the restor
 
 ## Vivari patch
 
-`@vivari/core` is the npm release 1.5.0, which carries every Vivari fix this playground found while bringing Nuxt up in it. pnpm applies two more that aren't upstream yet, from `patches/@vivari__core@1.5.0.patch` (`patchedDependencies` in `pnpm-workspace.yaml`). Both are in the built process worker:
+`@vivari/core` is the npm release 1.5.0, which carries every Vivari fix this playground found while bringing Nuxt up in it. pnpm applies three more from `patches/@vivari__core@1.5.0.patch` (`patchedDependencies` in `pnpm-workspace.yaml`). All three are in the built process worker:
 
 - `fs.writeFileSync(fd, string)`, which `FileHandle.writeFile` calls, writes to the fd, as Node does. Vivari opened a file named after the fd at `/` instead, so pnpm, which writes `pnpm-lock.yaml` through a `FileHandle`, left it empty. `scripts/vercel-build.sh` makes the same fix in the Vivari checkout that builds the snapshots (`patches/vivari-writefile-fd.patch`).
 - `process.getBuiltinModule(id)` (Node 22.3) exists. Nitro 3, which Nuxt 5 runs on, reaches `node:fs` and `node:url` through it. Without it, every page of the v5 starter answered 500 ("globalThis.process.getBuiltinModule is not a function").
+- A module namespace, from `import * as ns` or `import()`, has no `__esModule` and its `Symbol.toStringTag` is "Module", as in Node. Vivari compiles ESM to CommonJS and handed out the exports object, flag included, as the namespace. vite-node, which runs Nuxt 4's server code in dev, reads `__esModule` on a namespace's `default` and then uses that object in place of the module. zod 4's default export is its `z` namespace, so `import { z } from 'zod'` was undefined and every page that used zod on the server answered 500 ("Cannot read properties of undefined (reading 'object')"). `require()` of the same module still carries the flag, as Node's `require(esm)` does.
 
-The patch changes `process-worker-CtNkND-0.js` without renaming it, and `/assets/**` is served immutable. That's safe only because no deployment served that file unpatched. If you change the patch, rename the process worker and update the files that load it (the kernel worker and the debugger), so browsers can't keep a cached copy. Once a Vivari release has both fixes, depend on it and delete the patch.
+`/assets/**` is served immutable, so each change to the patch renames the files it changes: the process worker, and the kernel worker and the debugger that load it, are `process-worker-CtNkND-1.js`, `kernel-worker-B7U0INMM-1.js` and `debugger-CF9EELLk-1.js`, and the SDK's `index.js` loads the new kernel worker. If you change the patch again, rename them again. 1.5.0's first two fixes are upstream in Vivari 1.13.2 ([#95](https://github.com/maitrungduc1410/vivari/pull/95)); once a Vivari release has all three, depend on it and delete the patch.
 
 Two more workarounds live in the playground's own code, not in Vivari:
 

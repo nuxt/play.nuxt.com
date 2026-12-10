@@ -71,6 +71,13 @@ function match(text: string, needle: string) {
 const mode = computed(() => (term.value.startsWith('>') ? '>' : ''))
 const needle = computed(() => term.value.slice(mode.value.length).trim().toLowerCase().replaceAll(' ', ''))
 
+// Closing gives the focus back to where it was, unless what ran put it somewhere on purpose,
+// such as Search: Find in Files focusing its box.
+function onCloseAutoFocus(event: Event) {
+  const focused = document.activeElement
+  if (focused && focused !== document.body && !focused.closest('[role=dialog]')) event.preventDefault()
+}
+
 const run = (fn: () => void) => () => {
   state.palette = undefined
   fn()
@@ -78,7 +85,7 @@ const run = (fn: () => void) => () => {
 
 function actions() {
   const active = state.active
-  const builtIn: { label: string, run: () => void }[] = [
+  const builtIn: { label: string, kbds?: string[], run: () => void }[] = [
     { label: 'Go to File…', run: () => { state.palette = ''; term.value = '' } },
     ...(workbench.themes.value.length > 1 ? [{ label: 'Preferences: Color Theme', run: workbench.pickTheme }] : []),
     { label: 'View: Toggle Sidebar', run: () => workbench.showView(state.view ? '' : 'files') },
@@ -97,6 +104,8 @@ function actions() {
   ]
   const contributed = host.commands().map(command => ({
     label: command.category ? `${command.category}: ${command.title}` : command.title,
+    // The one contributed command the workbench binds a key to (Workbench.vue).
+    kbds: command.command === 'workbench.action.findInFiles' ? ['meta', 'shift', 'F'] : undefined,
     run: () => void host.executeCommand(command.command)
   }))
   return [...builtIn, ...contributed]
@@ -134,7 +143,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
       .map(action => ({ action, score: match(action.label, needle.value) }))
       .filter(({ score }) => score !== undefined)
     if (needle.value) found.sort((a, b) => b.score! - a.score!)
-    return [{ id: 'commands', ignoreFilter: true, items: found.map(({ action }) => ({ label: action.label, onSelect: run(action.run) })) }]
+    return [{ id: 'commands', ignoreFilter: true, items: found.map(({ action }) => ({ label: action.label, kbds: action.kbds, onSelect: run(action.run) })) }]
   }
   const files = fs.files()
     .map(path => ({ path, score: match(basename(path), needle.value) ?? (match(path, needle.value) !== undefined ? match(path, needle.value)! - 10 : undefined) }))
@@ -189,6 +198,7 @@ const validation = computed(() => {
     :ui="{ overlay: 'z-40', content: 'z-50 sm:max-w-xl sm:top-12 sm:translate-y-0 max-sm:top-2 max-sm:translate-y-0' }"
     :title="quick?.session.title ?? 'Command palette'"
     :description="placeholder"
+    :content="{ onCloseAutoFocus }"
     @update:open="!$event && dismiss()"
   >
     <template #content>

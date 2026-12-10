@@ -22,6 +22,8 @@ const DISMISS = "search.dismiss";
 /** Whether this page has a clipboard to copy to, as a key the menu is written against: it is
  * a secure context's alone, so an http one draws no Copy rather than one that does nothing. */
 const CAN_COPY = "search.canCopy";
+/** VSCode's own id, which the workbench runs on Mod+Shift+F (workbench/Workbench.vue). */
+const FIND_IN_FILES = "workbench.action.findInFiles";
 
 /** A file row, or one of the matches under it. */
 type Node = { result: Result } | { path: string; match: Match };
@@ -77,6 +79,7 @@ export const search = defineExtension({
         ],
       },
       commands: [
+        { command: FIND_IN_FILES, title: "Find in Files", category: "Search" },
         { command: OPEN_FILE, title: "Open File", category: "Search" },
         { command: COPY, title: "Copy", category: "Search" },
         { command: DISMISS, title: "Dismiss", category: "Search" },
@@ -272,6 +275,15 @@ export const search = defineExtension({
       commands.registerCommand(OPEN, (uri: Uri, selection?: Range) =>
         window.showTextDocument(uri, { selection }),
       ),
+      // As VSCode's: the view opened and its box focused, seeded with what is selected in the
+      // editor when that is one line (a search runs per line, so more could never match).
+      commands.registerCommand(FIND_IN_FILES, async () => {
+        const editor = window.activeTextEditor;
+        const selected =
+          editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
+        await commands.executeCommand(`workbench.view.extension.${CONTAINER}`);
+        filter?.focus(selected && !selected.includes("\n") ? selected : undefined);
+      }),
       // The three the row menu runs, each handed the very element the provider made the row
       // out of — what a `view/item/context` command is given, here as in VSCode. A file row
       // opens the file because its click expands it instead, there being matches under it.

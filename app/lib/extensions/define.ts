@@ -549,10 +549,16 @@ export interface ExtensionInfo {
 export interface ViewFilter {
   readonly value: string;
   readonly onDidChange: Event<string>;
+  /**
+   * Put `value` in the box when one is given, as if typed, and move the focus into it with
+   * what it holds selected. The view has to be showing for the focus to land, so reveal its
+   * container first (`workbench.view.extension.<id>`).
+   */
+  focus(value?: string): void;
 }
 
-/** The dropdown beside it, which is the same two things: what it is on, and when that moved. */
-export type ViewSelect = ViewFilter;
+/** The dropdown beside it: what it is on, and when that moved. */
+export type ViewSelect = Omit<ViewFilter, "focus">;
 
 /**
  * One terminal an extension made with `window.createTerminal` and holds the far end of, as the

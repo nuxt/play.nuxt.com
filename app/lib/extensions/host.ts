@@ -629,6 +629,7 @@ export class ExtensionHost {
    * it. */
   #participating = false;
   #directoryExpand = new EventEmitter<string>();
+  #filterFocus = new EventEmitter<string>();
   /** Anything about a source control moved — one registered or gone, a group's rows written,
    * the commit box typed in. Fired at whoever is drawing them, which is an extension here. */
   #scmChange = new EventEmitter<void>();
@@ -682,6 +683,9 @@ export class ExtensionHost {
    * or a `ComponentView`, both carrying the chrome around them.
    */
   readonly onDidChangeView: Event<string> = this.#viewChange.event;
+
+  /** Fires the view id whose filter box an extension asked to focus ({@link ViewFilter.focus}). */
+  readonly onDidFocusFilter: Event<string> = this.#filterFocus.event;
 
   /** Fires the view id whose component came or went, so a mounted pane draws the other one. */
   readonly onDidChangeComponentView: Event<string> = this.#componentChange.event;
@@ -807,7 +811,7 @@ export class ExtensionHost {
       for (const view of views) {
         this.#owners.set(view.id, extension);
         this.#views.set(view.id, view);
-        if (view.filter) this.#filters.set(view.id, viewFilter());
+        if (view.filter) this.#filters.set(view.id, viewFilter("", () => this.#filterFocus.fire(view.id)));
         // The first option, which is what the dropdown is drawn on: a view declaring one that
         // narrows nothing would open already narrowed, and nothing said it had.
         const first = view.select?.options[0];
@@ -1834,6 +1838,7 @@ export class ExtensionHost {
     this.#documentSave.dispose();
     this.#documentWillSave.dispose();
     this.#directoryExpand.dispose();
+    this.#filterFocus.dispose();
   }
 
   /**

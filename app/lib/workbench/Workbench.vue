@@ -56,8 +56,27 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault()
   workbench.quick.value = undefined
 }
-onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
+// Mod+Shift+F opens Search (workbench.action.findInFiles), wherever the focus is on the page.
+// In the capture phase, so it runs before the terminal, which would send it to the shell as ^F.
+const APPLE = /mac|iphone|ipad/i.test(navigator.platform)
+function onFindInFiles(event: KeyboardEvent) {
+  if (!event.shiftKey || event.altKey || event.key.toLowerCase() !== 'f') return
+  if (!(APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+  event.preventDefault()
+  event.stopPropagation()
+  state.palette = undefined
+  workbench.quick.value = undefined
+  void host.executeCommand('workbench.action.findInFiles')
+}
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onFindInFiles, true)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onFindInFiles, true)
+})
 
 // What extensions say (showInformationMessage and its siblings): a toast, or a dialog when
 // they ask for a modal one.

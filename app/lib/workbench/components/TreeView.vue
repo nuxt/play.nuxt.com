@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A view an extension draws as a tree (window.createTreeView), with the filter field, the
 // message and the title actions its manifest asks for.
-import { onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import type { TreeDataProvider } from '../../extensions/api/types.ts'
 import type { ViewContribution } from '../../extensions/define.ts'
 import { useWorkbench } from '../shell.ts'
@@ -43,13 +43,24 @@ const subscriptions = [
     if (changed !== id) return
     message.value = host.treeView(id)?.message ?? ''
     actions.value = host.viewActions(id)
+  }),
+  // An extension asked for the box (ViewFilter.focus), maybe with something new in it.
+  host.onDidFocusFilter((changed) => {
+    if (changed !== id) return
+    value.value = host.filter(id)?.value ?? ''
+    void nextTick(focusField)
   })
 ]
+function focusField() {
+  const input = field.value?.inputRef
+  input?.focus({ preventScroll: true })
+  input?.select()
+}
 host.setViewVisible(id, true)
 host.treeRows(id)?.visibility(true)
 
 onMounted(() => {
-  if (props.view.filter && (props.view.filter.focus || !state.mobile)) field.value?.inputRef?.focus({ preventScroll: true })
+  if (props.view.filter && (props.view.filter.focus || !state.mobile)) focusField()
 })
 onBeforeUnmount(() => {
   host.treeRows(id)?.visibility(false)

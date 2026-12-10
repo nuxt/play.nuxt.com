@@ -68,21 +68,26 @@ export interface ViewRegistration {
  * The value and its event as one object, plus the setter only the workbench gets. Both of a
  * view's controls are this: a box starts empty and a dropdown starts on its first option.
  */
-export function viewFilter(initial = "") {
+export function viewFilter(initial = "", focused: () => void = () => {}) {
   const emitter = new EventEmitter<string>();
   let value = initial;
+  const set = (next: string) => {
+    if (next === value) return;
+    value = next;
+    emitter.fire(next);
+  };
   return {
     filter: {
       get value() {
         return value;
       },
       onDidChange: emitter.event,
+      focus(next?: string) {
+        if (next !== undefined) set(next);
+        focused();
+      },
     } satisfies ViewFilter,
-    set(next: string) {
-      if (next === value) return;
-      value = next;
-      emitter.fire(next);
-    },
+    set,
     dispose: () => emitter.dispose(),
   };
 }

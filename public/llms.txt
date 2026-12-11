@@ -20,7 +20,7 @@ The body:
 - `nuxt` (optional): `5` for the Nuxt 5 nightly starter. Without it, the link runs Nuxt 4.
 - `repo` (optional): start from a directory of a public GitHub, GitLab, Codeberg or Bitbucket repository instead of the starter, by its web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. `files` are then what differs from it, and can be left out.
 - `ref` (optional): a branch, tag or commit of `repo`.
-- `open` (optional): the files the editor opens as tabs, such as `["nuxt.config.ts", "app/app.vue"]`; the first is the one shown. Without it, the editor opens the files you sent, except deleted ones, the first in path order shown. Name the file that shows the bug first.
+- `open` (optional): the files the editor opens as tabs, such as `["nuxt.config.ts", "app/app.vue"]`; the first is the one shown. Without it, the editor opens the files you sent that differ from the starter, in path order with the first shown, or `app/app.vue` when none do. Name the file that shows the bug first.
 - `preview` (optional): the path the preview opens on, such as `/about`. Without it, `/`.
 
 A request the API can't use answers HTTP 400 with a `message` that says which field is wrong. `GET https://play.nuxt.com/api/share` returns this contract as JSON.

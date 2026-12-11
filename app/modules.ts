@@ -25,6 +25,13 @@ const commandLine = (action: 'install' | 'uninstall', pkg: string) => ['nuxt', .
  * Undefined for the rest of its output: warnings, the package manager's own lines
  * (under a │ bar) and what nuxt prepare's modules print.
  */
+/**
+ * The project's own packages, which the starters list. A module can peer on them, and
+ * nothing else in package.json lists `nuxt`, so `nuxt module remove` offers to remove
+ * it with the module: they are kept.
+ */
+const PROJECT_PACKAGES = new Set(['nuxt', 'vue', 'vue-router', 'nitro'])
+
 const cliStep = (line: string) => line.match(/^[●◇◆◒◐◓◑]\s+(.+)$/)?.[1]?.trim()
 
 /** A list the CLI prints, such as Nuxt UI's 18 peers, cut to its first two for the toast. */
@@ -430,6 +437,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
        */
       async function cli(action: 'install' | 'uninstall', pkg: string, onStep: (line: string) => void) {
         let done = false
+        let unusedPeers: string[] = []
         const { code, output } = await project.exec('nuxt', [...ARGS[action], pkg], (line, reply, stop) => {
           // @nuxt/cli 4.1.0 does not exit after answering a prompt (Node in a terminal
           // neither): it says its work is done 5 s later, so it is stopped there.
@@ -441,8 +449,12 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           const now = cliStep(line.trim())
           if (!now) return
           // `nuxt module remove` asks whether to remove the peers nothing else uses,
-          // which `nuxt module add` installed with it: yes, so Uninstall undoes Install.
-          if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply('y')
+          // which `nuxt module add` installed with it: yes, so Uninstall undoes Install,
+          // unless they include the project's own packages, as they do for any module
+          // that peers on nuxt. The question covers them all, so then: no.
+          const unused = now.match(/no longer used by any other dependency: (.+)$/)?.[1]
+          if (unused) unusedPeers = unused.split(', ').map(peer => peer.replace(/ \(peer of [^)]+\)$/, ''))
+          if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply(unusedPeers.some(peer => PROJECT_PACKAGES.has(peer)) ? 'n' : 'y')
           // Nuxt 5 nightly is a prerelease of 5.0.0, which falls below a module's
           // `^5.0.0`, so the CLI asks whether to install the module anyway: yes, as asked.
           else if (now === 'Do you want to continue installing incompatible version?') reply('y')

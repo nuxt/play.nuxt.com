@@ -171,14 +171,14 @@ onMounted(() => props.model.load())
         <div v-for="m in section.unlisted" :key="m.npm" class="flex gap-2.5 p-2 hover:bg-elevated/60">
           <UAvatar icon="i-lucide-package" alt="" size="lg" class="rounded-md bg-elevated" />
           <div class="flex flex-col flex-1 min-w-0 gap-0.5">
-            <button type="button" :title="`Open ${m.npm} on npm`" class="min-w-0 truncate text-sm font-semibold text-highlighted text-start hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-none cursor-pointer" @click="openNpm(m.npm)">
-              {{ m.npm }}
-            </button>
+            <div class="flex items-center gap-1.5 min-w-0">
+              <button type="button" :title="`Open ${m.npm} on npm`" class="min-w-0 truncate text-sm font-semibold text-highlighted text-start hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-none cursor-pointer" @click="openNpm(m.npm)">
+                {{ m.npm }}
+              </button>
+              <UBadge label="Unlisted" color="neutral" variant="subtle" size="sm" title="Not listed on nuxt.com/modules" class="shrink-0" />
+            </div>
             <p v-if="m.description" class="text-xs/4 text-muted line-clamp-2">
               {{ m.description }}
-            </p>
-            <p class="text-[11px] text-muted">
-              Not in the Nuxt modules directory
             </p>
             <div class="flex items-center gap-1.5 min-h-6 mt-0.5">
               <span :title="m.installed ? undefined : `In nuxt.config.ts but not in node_modules${m.version ? `: v${m.version} is the latest on npm` : ''}`" class="flex-1 min-w-0 truncate text-[11px] text-dimmed tabular-nums">{{ details(m) }}</span>

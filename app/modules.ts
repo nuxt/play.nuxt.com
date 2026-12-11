@@ -275,7 +275,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           for (const entry of configEntries(source, 'modules')) if (entry) found.push({ entry, layer })
         }
         add(root, null)
-        const layers = new Set(files.exists('/layers') ? files.readDirectory('/layers').filter(e => e.type === 'directory').map(e => `layers/${e.name}`) : [])
+        const layers = new Set(files.stat('/layers') === 'directory' ? files.readDirectory('/layers').filter(e => e.type === 'directory').map(e => `layers/${e.name}`) : [])
         for (const entry of configEntries(root, 'extends')) if (entry?.startsWith('./')) layers.add(entry.slice(2).replace(/\/$/, ''))
         for (const dir of layers) add(localConfig(`/${dir}`), dir)
         for (const entry of configEntries(root, 'extends')) {

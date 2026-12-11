@@ -451,7 +451,8 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           // `nuxt module remove` asks whether to remove the peers nothing else uses,
           // which `nuxt module add` installed with it: yes, so Uninstall undoes Install,
           // unless they include the project's own packages, as they do for any module
-          // that peers on nuxt. The question covers them all, so then: no.
+          // that peers on nuxt. The question covers them all, so then: no, and the rest
+          // are removed below.
           const unused = now.match(/no longer used by any other dependency: (.+)$/)?.[1]
           if (unused) unusedPeers = unused.split(', ').map(peer => peer.replace(/ \(peer of [^)]+\)$/, ''))
           if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply(unusedPeers.some(peer => PROJECT_PACKAGES.has(peer)) ? 'n' : 'y')
@@ -466,7 +467,14 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         if (code !== 0 && !done) throw new Error(`${commandLine(action, pkg)} exited with ${code}\n${output.trim().split('\n').slice(-12).join('\n')}`)
         const added = output.match(/Installing (\S+) as a/)?.[1]
         const peers = output.match(/Also installing required peer dependenc(?:y|ies) (.+)/)?.[1]?.trim()
-        const removed = output.match(/Uninstalling (.+?) dependenc/)?.[1]
+        let removed = output.match(/Uninstalling (.+?) dependenc/)?.[1]
+        const leftover = unusedPeers.some(peer => PROJECT_PACKAGES.has(peer)) ? unusedPeers.filter(peer => !PROJECT_PACKAGES.has(peer)) : []
+        if (leftover.length) {
+          onStep(`Uninstalling ${few(leftover.join(', '))}`)
+          const result = await project.exec('pnpm', ['remove', ...leftover])
+          if (result.code !== 0) throw new Error(`pnpm remove ${leftover.join(' ')} exited with ${result.code}\n${result.output.trim().split('\n').slice(-12).join('\n')}`)
+          removed = [removed, ...leftover].filter(Boolean).join(', ')
+        }
         if (added) return `Installed ${added}${peers ? ` and its required ${peers.includes(',') ? 'peers' : 'peer'} ${few(peers)}` : ''}.`
         if (removed) return `Uninstalled ${few(removed)}.`
         return `${commandLine(action, pkg)} finished.`

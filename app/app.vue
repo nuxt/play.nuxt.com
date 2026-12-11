@@ -4,7 +4,7 @@ import { FORGES, importName } from '#shared/imports'
 import { usePreviewColorMode } from './colormode'
 import type { ToastProps } from '@nuxt/ui'
 
-const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
+const { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, layout, setLayout, project, changed, restored, installRestored, start, openPreview, popOutPreview, share: shareLink, reset, save, isSaved } = usePlayground()
 const toast = useToast()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
@@ -340,7 +340,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
         </UDashboardNavbar>
 
         <div class="relative flex-1 min-h-0">
-          <Editor v-if="fs" ref="editor" :files="fs" :vm="vm" :project="project" :preview="preview" class="absolute inset-0" data-testid="workbench" />
+          <Editor v-if="fs" ref="editor" :files="fs" :vm="vm" :project="project" :preview="preview" :layout="layout" class="absolute inset-0" data-testid="workbench" @layout="setLayout" />
           <div v-if="!fs" class="absolute inset-0 grid place-items-center text-sm text-muted">
             Loading files…
           </div>

@@ -5,6 +5,7 @@ import type { ProjectFs } from '~/lib/lsp/vue'
 import { DEFAULT_STARTER, STARTERS, starterNamed, withStarter, type StarterId } from '#shared/starters'
 import { toText } from '#shared/files'
 import { FORGES, importName, importPath, importWebUrl, parseImport } from '#shared/imports'
+import { linkHash, parseHash, type Layout } from '#shared/links'
 import type { ImportedProject } from '../../server/api/import/[...path].get'
 import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 import { canKeepInstalls, clearInstalls, loadInstall, saveInstall } from '../installs'
@@ -87,6 +88,14 @@ const diffOf = (from: Record<string, string>, to: Record<string, string>) => {
   return diff
 }
 const sameDiff = (a: Diff, b: Diff) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(p => a[p] === b[p])
+// The tabs a project opens on when its link or draft does not say, the first shown: the
+// files it added or changed, so a link that only changes nuxt.config.ts shows it, else
+// app/app.vue.
+const defaultOpen = (diff: Diff) => {
+  const changed = Object.keys(withoutLock(diff)).filter(p => diff[p] !== null).sort()
+  return changed.length ? changed : ['app/app.vue']
+}
+const sameList = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((p, i) => p === b[i])
 
 // A project's package.json moved from one starter onto another: each field and
 // dependency still as the first starter has it becomes the second's, and what the
@@ -239,6 +248,9 @@ export function usePlayground() {
   const restarting = ref(false)
   // The path, query and hash the preview shows, as the app sees them (no /preview/3000).
   const previewPath = ref('/')
+  // The tabs and sidebar view the editor opens on, from the draft, the link, or
+  // defaultOpen, then as the editor reports them (setLayout), for Share and the draft.
+  const layout = shallowRef<Layout>({})
   let frame: HTMLIFrameElement | null = null
   // The editor's copy of the project, keyed by `/`-rooted paths inside APP_DIR.
   const fs = shallowRef<FileSystem | null>(null)
@@ -441,7 +453,7 @@ export function usePlayground() {
         imported.value = { ...about, name: importName(source!), forge: FORGES[source!.forge].label, url: importWebUrl(source!, about.sha), files: Object.keys(files).length }
       }
       const seed = { ...original }
-      const link = location.hash.startsWith('#files=') ? location.hash.slice(7) : ''
+      const { files: link, layout: linkLayout } = parseHash(location.hash)
       const project = { ...named }
       for (const [path, contents] of Object.entries(link ? await decodeFiles(link) : {})) {
         if (contents === null) delete project[path]
@@ -497,6 +509,10 @@ export function usePlayground() {
       // The editor opens on the text it held, so what was not saved is unsaved again.
       const editor = { ...seed }
       for (const [path, text] of Object.entries(draft?.unsaved ?? {})) if (path in seed) editor[path] = text
+      // The draft's tabs, view and preview path as they were left, else the link's.
+      const opened = draft?.layout ?? linkLayout
+      layout.value = { ...opened, open: opened.open ?? defaultOpen(diffOf(named, editor)) }
+      if (opened.preview) previewPath.value = opened.preview
       const rooted = (files: Record<string, string>) => Object.entries(files).map(([p, c]) => [`/${p}`, c] as const)
       fs.value = new FileSystem(Object.fromEntries(rooted(editor)))
       vmSync = sync(vivari, fs.value, new Map(rooted(seed)))
@@ -520,7 +536,7 @@ export function usePlayground() {
       // once the new page has loaded. Until then the preview says nuxt dev is starting.
       let bound: ReturnType<typeof setTimeout> | undefined
       let binds = 0
-      vivari.on('port', (port, kind, url) => {
+      vivari.on('port', (port, kind) => {
         if (port !== PORT) return
         clearTimeout(bound)
         const bind = ++binds
@@ -532,7 +548,8 @@ export function usePlayground() {
         bound = setTimeout(() => {
           if (!previewUrl.value) {
             serving.value = true
-            previewUrl.value = url
+            // At the link's or the draft's path, else at /.
+            previewUrl.value = vivari!.previewUrl(PORT, previewPath.value)
             return
           }
           restarting.value = true
@@ -826,7 +843,7 @@ export function usePlayground() {
       url.pathname = importPath({ ...source, ref: undefined })
       url.searchParams.set('ref', imported.value.sha)
     }
-    url.hash = link && `files=${link}`
+    url.hash = linkHash(link, shown(diff))
     history.replaceState(null, '', url)
     // The page is on that link from now on: what changes next is its draft, and the
     // one of the URL it left stays as it is.
@@ -835,6 +852,24 @@ export function usePlayground() {
     scheduleDraft()
     return url.toString()
   }
+
+  // What a link to `diff` says about the page: the tabs, view and preview path that
+  // differ from what it would open on anyway (defaultOpen, the explorer, /).
+  const shown = (diff: Diff): Layout => {
+    const { open, active, view } = layout.value
+    const opensAnyway = sameList(open, defaultOpen(diff)) && (!active || active === open?.[0])
+    return { ...!opensAnyway && { open, active }, view: view === 'files' ? undefined : view, preview: previewPath.value }
+  }
+
+  /** The editor's tabs, the one shown and the sidebar's view, as they change. */
+  function setLayout(editor: Layout) {
+    layout.value = { ...editor, preview: previewPath.value }
+    scheduleDraft()
+  }
+  watch(previewPath, (preview) => {
+    layout.value = { ...layout.value, preview }
+    scheduleDraft()
+  })
 
   // Saves the draft 400 ms after the last change: what the VM holds as `files`, since
   // that is what the preview ran, and the editor's unsaved text next to it.
@@ -850,7 +885,7 @@ export function usePlayground() {
       // The install a link's package.json starts rewrites the lockfile: that alone is not a change.
       changed.value = !sameDiff(withoutLock(diff), withoutLock(base)) || Object.keys(unsaved).length > 0
       const key = draftKey
-      const write = () => changed.value ? saveDraft(key, { files: diff, unsaved, starter: starterId, savedAt: Date.now() }) : deleteDraft(key)
+      const write = () => changed.value ? saveDraft(key, { files: diff, unsaved, layout: layout.value, starter: starterId, savedAt: Date.now() }) : deleteDraft(key)
       draftWrites = draftWrites.then(write).catch((e) => {
         drafting = false
         console.warn('[draft] not saved in this browser', e)
@@ -882,7 +917,7 @@ export function usePlayground() {
         if (moved) diff['package.json'] = moved
         else delete diff['package.json']
       }
-      if (Object.keys(diff).length) url.hash = `files=${await encodeFiles(diff)}`
+      if (Object.keys(diff).length) url.hash = linkHash(await encodeFiles(diff), shown(diff))
     }
     await leave(url)
   }
@@ -984,5 +1019,5 @@ export function usePlayground() {
     }
   }
 
-  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, project, changed, restored, installRestored, start, openPreview, popOutPreview, share, reset, save, isSaved }
+  return { starter, source, imported, nuxtVersion, differsFromStarter, switchStarter, leave, phase, error, timings, download, logs, previewUrl, previewLoaded, previewPath, serving, restarting, fs, layout, setLayout, project, changed, restored, installRestored, start, openPreview, popOutPreview, share, reset, save, isSaved }
 }

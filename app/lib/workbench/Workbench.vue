@@ -3,6 +3,7 @@
 // (codelet/extensions). Its chrome is Nuxt UI, painted from the editor theme in use, so an
 // editor theme recolors the whole workbench and the default one matches the page.
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { isVirtual } from '../extensions/api/uri.ts'
 import type { Extension } from '../extensions/define.ts'
 import type { Theme } from '../theme.ts'
 import type { FileSystem } from './fs/filesystem.ts'
@@ -19,17 +20,23 @@ const props = defineProps<{
   fs: FileSystem
   extensions: readonly Extension[]
   open?: string[]
+  /** The tab shown of `open`; the first without one. */
+  active?: string
+  /** The sidebar's view when it mounts, such as 'search'; the explorer without one. */
+  view?: string
   theme: Theme
   themes: readonly Theme[]
   /** A link to the source code, at the far left of the status bar. */
   source?: { url: string, label: string }
 }>()
-const emit = defineEmits<{ theme: [theme: Theme], save: [path: string, text: string] }>()
+const emit = defineEmits<{ theme: [theme: Theme], save: [path: string, text: string], layout: [layout: { open: string[], active: string, view: string }] }>()
 
 const workbench = createWorkbench({
   fs: props.fs,
   extensions: props.extensions,
   open: props.open,
+  active: props.active,
+  view: props.view,
   theme: toRef(props, 'theme'),
   themes: toRef(props, 'themes'),
   onTheme: theme => emit('theme', theme),
@@ -38,6 +45,11 @@ const workbench = createWorkbench({
 provideWorkbench(workbench)
 const { host, state } = workbench
 const root = ref<HTMLElement>()
+
+// The tabs, the one shown and the sidebar's view, as they change.
+watch(() => [state.tabs.filter(tab => !isVirtual(tab)), state.active, state.view] as const, ([open, active, view]) => {
+  emit('layout', { open, active, view })
+})
 
 // Nuxt UI's tokens, from the theme: its components and the chrome read these.
 const tokens = computed(() => themeTokens(props.theme))

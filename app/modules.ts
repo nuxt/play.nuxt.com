@@ -257,7 +257,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       const registry = new Map<string, Promise<{ version: string | null, description: string }>>()
       function fromRegistry(name: string) {
         if (!registry.has(name)) {
-          registry.set(name, fetch(`https://registry.npmjs.org/${name.replace('/', '%2F')}/latest`)
+          registry.set(name, fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`)
             .then(res => res.ok ? res.json() : {})
             .then((pkg: { version?: string, description?: string }) => ({ version: pkg.version ?? null, description: pkg.description ?? '' }))
             .catch(() => ({ version: null, description: '' })))

@@ -12,6 +12,8 @@ import type { Project } from './composables/usePlayground'
 const CONTAINER = 'modules'
 const VIEW = 'modules.list'
 const CONFIG = '/nuxt.config.ts'
+/** The extensions Nuxt loads a nuxt.config with (c12). */
+const CONFIG_EXTENSIONS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs']
 
 /** The Nuxt CLI's command for each action; the toast and the cards show it. */
 const ARGS = { install: ['module', 'add'], uninstall: ['module', 'remove'] }
@@ -54,7 +56,11 @@ export interface UnlistedModule {
   layer: string | null
 }
 
-/** Skips the comment or string literal at `i`, if any: the index after it, else `i`. */
+/**
+ * Skips the comment, string or regular expression literal at `i`, if any: the index
+ * after it, else `i`. A `/` starts a regular expression where a value can start,
+ * after an operator, punctuation or a keyword such as `return`, and is a division after a value.
+ */
 function skip(source: string, i: number) {
   const c = source[i]
   if (c === '/' && source[i + 1] === '/') {
@@ -70,7 +76,27 @@ function skip(source: string, i: number) {
     while (j < source.length && source[j] !== c) j += source[j] === '\\' ? 2 : 1
     return j + 1
   }
+  if (c === '/' && /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|void|delete|throw|case|do|else|in|of|yield|await|new))\s*$/.test(source.slice(Math.max(0, i - 10), i))) {
+    let j = i + 1
+    let inClass = false
+    for (; j < source.length && source[j] !== '\n'; j++) {
+      if (source[j] === '\\') j++
+      else if (source[j] === '[') inClass = true
+      else if (source[j] === ']') inClass = false
+      else if (source[j] === '/' && !inClass) return j + 1
+    }
+    return j
+  }
   return i
+}
+
+/** Skips whitespace and comments from `i`. */
+function skipSpace(source: string, i: number) {
+  for (;;) {
+    while (/\s/.test(source[i] ?? '')) i++
+    if (source[i] !== '/' || (source[i + 1] !== '/' && source[i + 1] !== '*')) return i
+    i = skip(source, i)
+  }
 }
 
 /** The source of each element of the array whose `[` is at `open`. */
@@ -111,13 +137,14 @@ const literal = (text: string) => text.match(/^(['"`])([^'"`$\\]*)\1$/)?.[2] ?? 
  */
 function configEntries(source: string, key: 'modules' | 'extends'): (string | null)[] {
   let depth = 0
-  for (let i = 0; i < source.length;) {
+  // The exported object's, not one declared before it, such as `const defaults = { modules }`.
+  for (let i = Math.max(0, source.search(/\bexport\s+default\b/)); i < source.length;) {
     const next = skip(source, i)
     if (next !== i) {
       // A quoted key: 'modules': [...]
       if (depth === 1 && source.slice(i + 1, next - 1) === key && /^['"]$/.test(source[i]!)) {
-        const value = source.slice(next).match(/^\s*:\s*/)
-        if (value) return valueAt(source, next + value[0].length)
+        const colon = skipSpace(source, next)
+        if (source[colon] === ':') return valueAt(source, skipSpace(source, colon + 1))
       }
       i = next
       continue
@@ -126,8 +153,8 @@ function configEntries(source: string, key: 'modules' | 'extends'): (string | nu
     if (c === '{') depth++
     else if (c === '}') depth--
     else if (depth === 1 && source.startsWith(key, i) && !/[\w$]/.test(source[i - 1] ?? '')) {
-      const value = source.slice(i + key.length).match(/^\s*:\s*/)
-      if (value) return valueAt(source, i + key.length + value[0].length)
+      const colon = skipSpace(source, i + key.length)
+      if (source[colon] === ':') return valueAt(source, skipSpace(source, colon + 1))
     }
     i++
   }
@@ -213,7 +240,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
 
       /** The first nuxt.config in `dir` of the editor's files, or ''. */
       const localConfig = (dir: string) => {
-        const path = ['ts', 'js', 'mjs'].map(ext => `${dir}/nuxt.config.${ext}`).find(p => files.exists(p))
+        const path = CONFIG_EXTENSIONS.map(ext => `${dir}/nuxt.config.${ext}`).find(p => files.exists(p))
         return path ? files.read(path) : ''
       }
       /** A file of the VM's node_modules, which the editor's files leave out; null when missing. */
@@ -242,7 +269,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         for (const entry of configEntries(root, 'extends')) {
           const name = entry && packageName(entry)
           if (!name) continue
-          for (const ext of ['ts', 'js', 'mjs']) {
+          for (const ext of CONFIG_EXTENSIONS) {
             const source = await vmFile(`/node_modules/${name}/nuxt.config.${ext}`)
             if (source !== null) {
               add(source, name)
@@ -423,7 +450,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       // the VM, and someone may edit them by hand. node_modules too: an install in the
       // terminal lands there after package.json changes.
       const off = files.onDidChange((changes) => {
-        if (changes.some(({ path }) => path === '/package.json' || /\/nuxt\.config\.[mc]?[jt]s$/.test(path) || path.startsWith('/layers/'))) void update()
+        if (changes.some(({ path }) => path === '/package.json' || CONFIG_EXTENSIONS.some(ext => path.endsWith(`/nuxt.config.${ext}`)) || path.startsWith('/layers/'))) void update()
       })
       let settle: ReturnType<typeof setTimeout> | undefined
       const unwatch = project.watchGenerated((path) => {

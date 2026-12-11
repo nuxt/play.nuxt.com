@@ -43,11 +43,121 @@ export interface Module {
 }
 type Catalog = { modules: Module[] } | { error: string } | null
 
+/** A module the project's config names by npm package that the catalog does not list. */
+export interface UnlistedModule {
+  npm: string
+  description: string
+  /** From node_modules, or npm's latest when it is not installed (then `installed` is false). */
+  version: string | null
+  installed: boolean
+  /** The layer whose nuxt.config names it, which `nuxt module remove` does not edit. */
+  layer: string | null
+}
+
+/** Skips the comment or string literal at `i`, if any: the index after it, else `i`. */
+function skip(source: string, i: number) {
+  const c = source[i]
+  if (c === '/' && source[i + 1] === '/') {
+    const end = source.indexOf('\n', i)
+    return end < 0 ? source.length : end
+  }
+  if (c === '/' && source[i + 1] === '*') {
+    const end = source.indexOf('*/', i + 2)
+    return end < 0 ? source.length : end + 2
+  }
+  if (c === '\'' || c === '"' || c === '`') {
+    let j = i + 1
+    while (j < source.length && source[j] !== c) j += source[j] === '\\' ? 2 : 1
+    return j + 1
+  }
+  return i
+}
+
+/** The source of each element of the array whose `[` is at `open`. */
+function elements(source: string, open: number) {
+  const items: string[] = []
+  let depth = 0
+  let from = open + 1
+  for (let i = open + 1; i < source.length;) {
+    const next = skip(source, i)
+    if (next !== i) {
+      i = next
+      continue
+    }
+    const c = source[i]!
+    if ('([{'.includes(c)) depth++
+    else if (')]}'.includes(c)) {
+      if (depth === 0) {
+        items.push(source.slice(from, i))
+        break
+      }
+      depth--
+    } else if (c === ',' && depth === 0) {
+      items.push(source.slice(from, i))
+      from = i + 1
+    }
+    i++
+  }
+  return items.map(item => item.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '').trim()).filter(Boolean)
+}
+
+/** The string literal `text` is, without its quotes, or null. */
+const literal = (text: string) => text.match(/^(['"`])([^'"`$\\]*)\1$/)?.[2] ?? null
+
+/**
+ * The names a nuxt.config lists under `key` at the top level of its config object,
+ * as `nuxt module add` writes them: strings, and the first item of `[name, options]`
+ * tuples. Inline modules, imports and variables have no name to show: null.
+ */
+function configEntries(source: string, key: 'modules' | 'extends'): (string | null)[] {
+  let depth = 0
+  for (let i = 0; i < source.length;) {
+    const next = skip(source, i)
+    if (next !== i) {
+      // A quoted key: 'modules': [...]
+      if (depth === 1 && source.slice(i + 1, next - 1) === key && /^['"]$/.test(source[i]!)) {
+        const value = source.slice(next).match(/^\s*:\s*/)
+        if (value) return valueAt(source, next + value[0].length)
+      }
+      i = next
+      continue
+    }
+    const c = source[i]!
+    if (c === '{') depth++
+    else if (c === '}') depth--
+    else if (depth === 1 && source.startsWith(key, i) && !/[\w$]/.test(source[i - 1] ?? '')) {
+      const value = source.slice(i + key.length).match(/^\s*:\s*/)
+      if (value) return valueAt(source, i + key.length + value[0].length)
+    }
+    i++
+  }
+  return []
+}
+function valueAt(source: string, at: number): (string | null)[] {
+  if (source[at] !== '[') {
+    // `extends` also takes one string.
+    const one = literal(source.slice(at, skip(source, at)))
+    return one === null ? [] : [one]
+  }
+  return elements(source, at).map(item => item.startsWith('[') ? literal(elements(item, 0)[0] ?? '') : literal(item))
+}
+
+/**
+ * The package a config entry names, or null for a path, an alias or a protocol
+ * (`./modules/foo`, `~/modules/foo`, `@/x`, `github:org/repo`): `@scope/name/sub` is
+ * `@scope/name`, as Nuxt resolves it.
+ */
+function packageName(entry: string) {
+  return entry.match(/^((?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*)(?:\/[^:]*)?$/i)?.[1] ?? null
+}
+
 /** What ModulesView draws, and what it can ask for. */
 export interface ModulesModel {
   catalog: Catalog
   /** The npm names of the catalog's modules the project has. */
   installed: string[]
+  /** What the project's config and its layers' name by package and the catalog leaves out. */
+  unlisted: UnlistedModule[]
   /** One install at a time: two would race on package.json and node_modules. */
   busy: { npm: string, action: 'install' | 'uninstall' } | null
   /** What went wrong with each module's last install or uninstall. */
@@ -75,6 +185,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       const model: ModulesModel = reactive({
         catalog: null,
         installed: [],
+        unlisted: [],
         busy: null,
         errors: {},
         load: (again = false) => {
@@ -100,9 +211,92 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           .map(m => m.npm)
       }
 
-      function update() {
+      /** The first nuxt.config in `dir` of the editor's files, or ''. */
+      const localConfig = (dir: string) => {
+        const path = ['ts', 'js', 'mjs'].map(ext => `${dir}/nuxt.config.${ext}`).find(p => files.exists(p))
+        return path ? files.read(path) : ''
+      }
+      /** A file of the VM's node_modules, which the editor's files leave out; null when missing. */
+      async function vmFile(path: string) {
+        try {
+          return await project.readFile(path)
+        } catch {
+          return null // the VM is not running yet
+        }
+      }
+      /**
+       * Each module a nuxt.config names, with the layer that names it: the project's own
+       * config, then its layers' configs, local (layers/*, `extends: ['./base']`) or
+       * installed (`extends: ['some-layer']`); a layer's own layers are not followed.
+       */
+      async function configModules() {
+        const root = localConfig('')
+        const found: { entry: string, layer: string | null }[] = []
+        const add = (source: string, layer: string | null) => {
+          for (const entry of configEntries(source, 'modules')) if (entry) found.push({ entry, layer })
+        }
+        add(root, null)
+        const layers = new Set(files.exists('/layers') ? files.readDirectory('/layers').filter(e => e.type === 'directory').map(e => `layers/${e.name}`) : [])
+        for (const entry of configEntries(root, 'extends')) if (entry?.startsWith('./')) layers.add(entry.slice(2).replace(/\/$/, ''))
+        for (const dir of layers) add(localConfig(`/${dir}`), dir)
+        for (const entry of configEntries(root, 'extends')) {
+          const name = entry && packageName(entry)
+          if (!name) continue
+          for (const ext of ['ts', 'js', 'mjs']) {
+            const source = await vmFile(`/node_modules/${name}/nuxt.config.${ext}`)
+            if (source !== null) {
+              add(source, name)
+              break
+            }
+          }
+        }
+        return found
+      }
+
+      // npm's answer for a package that is not in node_modules, once per package.
+      const registry = new Map<string, Promise<{ version: string | null, description: string }>>()
+      function fromRegistry(name: string) {
+        if (!registry.has(name)) {
+          registry.set(name, fetch(`https://registry.npmjs.org/${name.replace('/', '%2F')}/latest`)
+            .then(res => res.ok ? res.json() : {})
+            .then((pkg: { version?: string, description?: string }) => ({ version: pkg.version ?? null, description: pkg.description ?? '' }))
+            .catch(() => ({ version: null, description: '' })))
+        }
+        return registry.get(name)!
+      }
+
+      /** The config's packages the catalog leaves out, read from node_modules, else npm. */
+      async function unlisted() {
+        if (!model.catalog || !('modules' in model.catalog)) return []
+        const listed = new Set(model.catalog.modules.map(m => m.npm))
+        const seen = new Set<string>()
+        const result: UnlistedModule[] = []
+        for (const { entry, layer } of await configModules()) {
+          const npm = packageName(entry)
+          // Paths, aliases and the catalog's modules are left out, and each package once.
+          if (!npm || listed.has(npm) || seen.has(npm)) continue
+          seen.add(npm)
+          const text = await vmFile(`/node_modules/${npm}/package.json`)
+          let pkg: { version?: string, description?: string } | null = null
+          try {
+            pkg = text === null ? null : JSON.parse(text)
+          } catch { /* mid-install */ }
+          const info = pkg ? { version: pkg.version ?? null, description: pkg.description ?? '' } : await fromRegistry(npm)
+          result.push({ npm, ...info, installed: Boolean(pkg), layer })
+        }
+        return result
+      }
+
+      // Updates overlap (each change reads node_modules): only the latest one lands.
+      let generation = 0
+      async function update() {
+        const at = ++generation
         model.installed = installed()
-        view.description = model.installed.length ? `${model.installed.length} installed` : undefined
+        const extra = await unlisted()
+        if (at !== generation) return
+        model.unlisted = extra
+        const count = model.installed.length + extra.length
+        view.description = count ? `${count} installed` : undefined
       }
 
       let loading = false
@@ -110,7 +304,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         if (loading) return
         loading = true
         model.catalog = null
-        update()
+        void update()
         try {
           const res = await fetch('/api/modules')
           if (!res.ok) throw new Error(`nuxt.com answered ${res.status}`)
@@ -125,7 +319,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           model.catalog = { error: e instanceof Error ? e.message : String(e) }
         }
         loading = false
-        update()
+        void update()
       }
 
       async function run(npm: string, action: 'install' | 'uninstall') {
@@ -225,12 +419,19 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
         return `${commandLine(action, pkg)} finished.`
       }
 
-      // package.json and nuxt.config.ts change under the view: the CLI writes them in
-      // the VM, and someone may edit them by hand.
+      // package.json and the nuxt.configs change under the view: the CLI writes them in
+      // the VM, and someone may edit them by hand. node_modules too: an install in the
+      // terminal lands there after package.json changes.
       const off = files.onDidChange((changes) => {
-        if (changes.some(({ path }) => path === '/package.json' || path === CONFIG)) update()
+        if (changes.some(({ path }) => path === '/package.json' || /\/nuxt\.config\.[mc]?[jt]s$/.test(path) || path.startsWith('/layers/'))) void update()
       })
-      context.subscriptions.push({ dispose: off })
+      let settle: ReturnType<typeof setTimeout> | undefined
+      const unwatch = project.watchGenerated((path) => {
+        if (!path.startsWith('/node_modules/')) return
+        clearTimeout(settle)
+        settle = setTimeout(() => void update(), 500)
+      })
+      context.subscriptions.push({ dispose: off }, { dispose: () => { unwatch(); clearTimeout(settle) } })
     }
   })
 }

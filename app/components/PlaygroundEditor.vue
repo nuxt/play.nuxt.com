@@ -16,6 +16,7 @@ import { vue } from '~/lib/lsp/vue'
 import { modules } from '~/modules'
 import { pages, type Preview } from '~/pages'
 import { editorThemes, githubTheme } from '~/themes'
+import type { Layout } from '#shared/links'
 
 export interface SaveTarget {
   /** Sends a file's text to the VM, where nuxt dev picks it up. */
@@ -24,7 +25,9 @@ export interface SaveTarget {
   isSaved: (path: string) => boolean
 }
 
-const props = defineProps<{ files: FileSystem, vm: SaveTarget, project: Project, preview: Preview }>()
+// `layout`: the tabs and sidebar view it opens on, from the share link or the draft.
+const props = defineProps<{ files: FileSystem, vm: SaveTarget, project: Project, preview: Preview, layout: Layout }>()
+const emit = defineEmits<{ layout: [layout: Layout] }>()
 const toast = useToast()
 const { files, vm, project, preview } = props
 
@@ -148,11 +151,14 @@ defineExpose({
   <Workbench
     :fs="files"
     :extensions="extensions"
-    :open="['/app/app.vue']"
+    :open="layout.open?.map(path => `/${path}`)"
+    :active="layout.active && `/${layout.active}`"
+    :view="layout.view"
     :theme="theme"
     :themes="themes"
     :source="{ url: 'https://github.com/nuxt/play.nuxt.com', label: 'Source code on GitHub' }"
     @theme="onTheme"
     @save="path => save([path])"
+    @layout="({ open, active, view }) => emit('layout', { open: open.map(path => path.slice(1)), active: active.slice(1), view })"
   />
 </template>

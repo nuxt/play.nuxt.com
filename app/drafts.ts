@@ -3,12 +3,15 @@
 // starter comes from the deployment's snapshot each time, so a new starter still
 // reaches the files the visitor never touched. localStorage would cap it at ~5 MB
 // (pnpm-lock.yaml and images add up) and block the page on every write.
+import type { Layout } from '#shared/links'
 
 export interface Draft {
   /** As in a share link: what the VM held, by path, or null for a deleted starter file. */
   files: Record<string, string | null>
   /** The editor's text of each file that was not saved (Mod-S) to the VM. */
   unsaved: Record<string, string>
+  /** The tabs, sidebar view and preview path, as a share link carries them; none in drafts from before. */
+  layout?: Layout
   /** The digest of the starter the diff was taken against. */
   starter: string
   savedAt: number

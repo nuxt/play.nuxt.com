@@ -20,6 +20,8 @@ The body:
 - `nuxt` (optional): `5` for the Nuxt 5 nightly starter. Without it, the link runs Nuxt 4.
 - `repo` (optional): start from a directory of a public GitHub, GitLab, Codeberg or Bitbucket repository instead of the starter, by its web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. `files` are then what differs from it, and can be left out.
 - `ref` (optional): a branch, tag or commit of `repo`.
+- `open` (optional): the files the editor opens as tabs, such as `["nuxt.config.ts", "app/app.vue"]`; the first is the one shown. Without it, the editor opens the files you sent that differ from the starter, in path order with the first shown, or `app/app.vue` when none do. Name the file that shows the bug first.
+- `preview` (optional): the path the preview opens on, such as `/about`. Without it, `/`.
 
 A request the API can't use answers HTTP 400 with a `message` that says which field is wrong. `GET https://play.nuxt.com/api/share` returns this contract as JSON.
 
@@ -29,7 +31,7 @@ Nuxt's MCP server at `https://nuxt.com/mcp` (Streamable HTTP, no auth), which al
 
 ## Share links without a request
 
-A share link is `https://play.nuxt.com/#files=` followed by the base64url (no padding) of the gzipped JSON of the `files` object above, so you can build one offline. Add `?nuxt=5` before the `#` for Nuxt 5.
+A share link is `https://play.nuxt.com/#files=` followed by the base64url (no padding) of the gzipped JSON of the `files` object above, so you can build one offline. Add `?nuxt=5` before the `#` for Nuxt 5. After the files, `&open=` takes the files to open, separated by commas, the first shown, and `&preview=` the preview's path: `https://play.nuxt.com/#files=…&open=nuxt.config.ts,app/app.vue&preview=/about`. Escape `%`, `&`, `#`, `,`, `+` and spaces in them as `%25`, `%26` and so on.
 
 A repository directory opens without a request too: replace `https://` in its web URL with `https://play.nuxt.com/`, as in `https://play.nuxt.com/github.com/nuxt/examples/tree/main/examples/hello-world`.
 

@@ -50,7 +50,12 @@ These notes are for maintainers. They cover how each part of the playground work
   template's 42-megapixel hero photos crashed the tab or failed), terminal (`app/terminal.ts`: xterm on Vivari's interactive
   `sh`, which types `nuxt dev` at start; Ctrl+C stops it, `npm i`, `pnpm add` and `nuxt add ui` run
   the real CLIs, served from `public/vendor/`), and Share (the files added, changed or
-  deleted from the starter, gzipped into the URL hash, after `?nuxt=5` on Nuxt 5). The
+  deleted from the starter, gzipped into the URL hash, after `?nuxt=5` on Nuxt 5, then
+  the open tabs, the sidebar's view and the preview's path where they differ from what
+  the link opens on anyway: `#files=…&open=nuxt.config.ts,app/app.vue&active=app/app.vue&view=pages&preview=/about`
+  (`active` only when it is not the first tab),
+  read and written by `shared/links.ts`. A link without `open` opens the files it adds or
+  changes, the first in path order shown, or `app/app.vue`). The
   menu by the title switches between Nuxt 4 and Nuxt 5 nightly, with each one's exact
   version. A project that differs from its starter asks first: **Bring my changes**
   loads the other starter with them, as a share link (`package.json` takes the other
@@ -65,7 +70,8 @@ These notes are for maintainers. They cover how each part of the playground work
   (`vivari.fs.watch` reports only the page's writes).
 - `app/drafts.ts`: the draft, which brings your work back after a refresh. It holds
   what a share link holds: the files added, changed, or deleted from the starter.
-  It also holds the editor's text of each unsaved file, which comes back unsaved.
+  It also holds the editor's text of each unsaved file, which comes back unsaved, and the
+  open tabs, sidebar view and preview path, which come back over the link's.
   `usePlayground.ts` writes the draft to IndexedDB 400 ms after each change and
   applies it after the starter is restored. Each URL has its own draft: one for each
   starter and one per share link and starter (Nuxt 4's keep the keys they had before
@@ -88,6 +94,7 @@ These notes are for maintainers. They cover how each part of the playground work
   is the whole file, and opening the link installs from `package.json`. With `"repo"` (a
   directory's web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`)
   and optionally `"ref"`, the link opens that import and `files` are what differs from it.
+  `"open"` (paths, the first shown) and `"preview"` (a path) go after the files in the hash.
 - Imports (`shared/imports.ts`, `server/api/import/[...path].get.ts`): the page's path
   opens a directory of a public repository as the project, in place of the starter's
   files. `/github/<owner>/<repo>/<dir>` is the default branch; `/github/<owner>/<repo>/tree/<ref>/<dir>`,

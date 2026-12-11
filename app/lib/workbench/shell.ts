@@ -25,8 +25,12 @@ export const EXPLORER = 'files'
 export interface WorkbenchOptions {
   fs: FileSystem
   extensions: readonly Extension[]
-  /** Files open when the workbench mounts; the first is shown. */
+  /** Files open when the workbench mounts, as tabs in this order. */
   open?: string[]
+  /** The one of them shown; the first without one. */
+  active?: string
+  /** The sidebar's view container when it mounts, over the explorer; not on a phone, whose sidebar starts closed. */
+  view?: string
   theme: Ref<Theme>
   themes: Ref<readonly Theme[]>
   /** The reader picked a theme, or the picker previews one. */
@@ -70,7 +74,7 @@ export function createWorkbench(options: WorkbenchOptions) {
     /** The preview tab, replaced by the next file opened from a single click. */
     preview: '',
     /** The sidebar's view container; '' hides it. */
-    view: isMobile() ? '' : EXPLORER,
+    view: isMobile() ? '' : options.view || EXPLORER,
     /** The panel's container (Problems), when it shows. */
     panel: undefined as string | undefined,
     /** The command palette's prefix ('' files, '>' commands), while it is open. */
@@ -228,7 +232,8 @@ export function createWorkbench(options: WorkbenchOptions) {
 
   host.activate()
   for (const path of options.open ?? []) if (fs.exists(path)) open(path)
-  if (options.open?.[0] && fs.exists(options.open[0])) state.active = options.open[0]
+  const active = [options.active, ...options.open ?? []].find(path => path && state.tabs.includes(path))
+  if (active) state.active = active
 
   onScopeDispose(() => {
     stopMobile()

@@ -115,7 +115,7 @@ export function registerTools(playground: PlaygroundTools, signal: AbortSignal) 
     {
       name: 'create_share_link',
       title: 'Create a share link',
-      description: 'A URL that opens this project in the Nuxt playground for anyone, on the Nuxt version it runs now (?nuxt=5 for Nuxt 5): the files added, changed or deleted from that version\'s starter, gzipped into the link. On a project imported from a repository, the link is that import at the commit it loaded, with the files changed from it. This is the reproduction to hand to a person.',
+      description: 'A URL that opens this project in the Nuxt playground for anyone, on the Nuxt version it runs now (?nuxt=5 for Nuxt 5): the files added, changed or deleted from that version\'s starter, gzipped into the link, and the editor\'s open tabs and the preview\'s path. On a project imported from a repository, the link is that import at the commit it loaded, with the files changed from it. This is the reproduction to hand to a person.',
       inputSchema: { type: 'object', properties: {} },
       execute: async () => playground.share()
     }

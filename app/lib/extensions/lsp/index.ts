@@ -503,9 +503,13 @@ export function lsp(options: LspOptions): Extension {
       const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
       let state: "starting" | "ready" | "unavailable" = "starting";
       const problems = new Map<string, number>();
+      // What the server says it is still working on (LSP work-done progress), by token: while
+      // it lasts, its answers and the count are about a project it has not finished reading.
+      const working = new Map<string, string>();
       const report = () => {
         let count = 0;
         for (const found of problems.values()) count += found;
+        const task = [...working.values()].at(-1);
         // The count in brackets and nothing else: the bar already carries a counter saying
         // how much is wrong with the workspace, and this is the same number by another name.
         status.text =
@@ -513,9 +517,12 @@ export function lsp(options: LspOptions): Extension {
             ? `$(loading) ${name}`
             : state === "unavailable"
               ? `$(error) ${name}: unavailable`
-              : count === 0
-                ? `$(check) ${name}`
-                : `$(error) ${name} (${count})`;
+              : task !== undefined
+                ? `$(loading) ${name}: ${task}`
+                : count === 0
+                  ? `$(check) ${name}`
+                  : `$(error) ${name} (${count})`;
+        status.tooltip = state === "ready" && task !== undefined ? `${task}: hovers, completions and problems may still change` : undefined;
         // Clicking restarts, whatever it says: the count is the panel's to explain and the
         // bar's own counter opens that. A client handed a channel outright cannot be started
         // a second time, so there is nothing for a click on it to do.
@@ -589,6 +596,19 @@ export function lsp(options: LspOptions): Extension {
           if (session === current) relensed.fire();
           return null;
         });
+        working.clear();
+        rpc.onRequest("window/workDoneProgress/create", () => null);
+        rpc.onNotification(
+          "$/progress",
+          (params: { token: string | number; value?: { kind?: string; title?: string } }) => {
+            if (session !== current) return;
+            const token = String(params.token);
+            if (params.value?.kind === "begin") working.set(token, params.value.title ?? "Working");
+            else if (params.value?.kind === "end") working.delete(token);
+            else return;
+            report();
+          },
+        );
         rpc.onNotification(
           "textDocument/publishDiagnostics",
           (params: { uri: string; diagnostics?: WireDiagnostic[] }) => {
@@ -617,6 +637,8 @@ export function lsp(options: LspOptions): Extension {
               // told the client can say. `willCreate` and `willDelete` are left out: what they
               // are for is a server rewriting a file it is about to lose or gain, and the one
               // gesture the trio exists for is the rename that moves the imports with it.
+              // Progress the server reports on its own, such as types still loading.
+              window: { workDoneProgress: true },
               workspace: {
                 fileOperations: {
                   dynamicRegistration: false,

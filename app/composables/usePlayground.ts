@@ -31,9 +31,12 @@ export interface Project extends ProjectFs {
   restarted(ms?: number): Promise<{ took: number, error?: string } | null>
   /** Requests a path from nuxt dev, as the preview would. */
   fetch(path: string): Promise<Response>
+  /** Counts as setting the project up (watchSettling) until `work` settles, such as a module's install and the restart after it. */
+  whileSettling(work: Promise<unknown>): void
 }
 
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'installing' | 'starting' | 'rendering' | 'ready' | 'error'
+const SETTLING: Phase[] = ['booting', 'downloading', 'restoring', 'installing', 'starting']
 
 /** One timestamp per step of a cold start, in ms since navigation start. */
 export interface Timings {
@@ -246,6 +249,8 @@ export function usePlayground() {
   const serving = ref(false)
   // Whether nuxt dev, run again, listens while the preview still shows the page from before.
   const restarting = ref(false)
+  // Work such as a module's install, which watchSettling counts as setting the project up.
+  const settlingWork = ref(0)
   // The path, query and hash the preview shows, as the app sees them (no /preview/3000).
   const previewPath = ref('/')
   // The tabs and sidebar view the editor opens on, from the draft, the link, or
@@ -1016,6 +1021,14 @@ export function usePlayground() {
     watchGenerated(listener) {
       generatedListeners.add(listener)
       return () => generatedListeners.delete(listener)
+    },
+    // Until nuxt dev first answers, and while it restarts: it writes .nuxt's types as it starts.
+    watchSettling(listener) {
+      return watch(() => SETTLING.includes(phase.value) || restarting.value || settlingWork.value > 0, listener, { immediate: true })
+    },
+    whileSettling(work) {
+      settlingWork.value++
+      void work.catch(() => {}).finally(() => settlingWork.value--)
     }
   }
 

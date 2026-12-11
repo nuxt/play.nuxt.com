@@ -54,9 +54,33 @@ connection.onNotification('playground/changed', ({ paths }: { paths: string[] })
 })
 // The worker is named after the starter (vue.ts).
 const packFetch = fetch(new URL(`/types/nuxt-${self.name}.json`, self.location.origin)).then(r => r.json() as Promise<Pack>)
-// Started by the first read, which comes once the connection listens.
+// The packages in the VM that the pack does not hold, such as a share link's or a
+// module's, added to it whole: their declarations and package.json files, read in one
+// go, as .nuxt is. TypeScript would otherwise find them one import at a time, each a
+// round of reads from the VM and a rebuild of its program: zod's 258 declarations took
+// 25 s that way. A package too big to read (vue.ts) is left to those reads.
+async function loadPackages() {
+  const next = await connection.sendRequest<Record<string, string> | null>('vm/links', {})
+  if (!next) return
+  links = new Map(Object.entries(next))
+  for (const path of links.keys()) addEntry(path, FileType.Directory)
+  const fresh = new Set<string>()
+  for (const real of links.values()) {
+    const id = /^\/node_modules\/\.pnpm\/([^/]+)\//.exec(real)?.[1]
+    if (id && !ids.has(id)) fresh.add(id)
+  }
+  if (!fresh.size) return
+  const read = await connection.sendRequest<{ ids: string[], files: Record<string, string> } | null>('vm/packages', { ids: [...fresh] })
+  for (const [path, text] of Object.entries(read?.files ?? {})) {
+    pack!.files[path] = text
+    addEntry(path, FileType.File)
+  }
+  for (const id of read?.ids ?? []) ids.add(id)
+}
+// Started by the first read, which comes once the connection listens. Every read
+// waits for it, and for the packages an install brought, which chain on to it.
 let ready: Promise<void> | undefined
-const whenReady = () => ready ??= Promise.all([
+const whenReady = () => ready ??= busyWhile(Promise.all([
   connection.sendRequest<Record<string, string>>('vm/generated', {}),
   packFetch
 ]).then(([files, p]) => {
@@ -66,11 +90,10 @@ const whenReady = () => ready ??= Promise.all([
   ids = new Set(p.ids)
   links = new Map(Object.entries(p.links))
   pack = p
-})
-// The page sends the VM's symlinks again after an install.
-connection.onNotification('playground/links', (next: Record<string, string>) => {
-  links = new Map(Object.entries(next))
-  for (const path of links.keys()) addEntry(path, FileType.Directory)
+}).then(() => loadPackages().catch(() => {})))
+// The page says so after an install, before it reports the files that changed.
+connection.onNotification('playground/installed', () => {
+  ready = busyWhile(whenReady().then(() => loadPackages().catch(() => {})))
 })
 
 const normalize = (path: string) => {
@@ -142,12 +165,52 @@ let refresh: ReturnType<typeof setTimeout> | undefined
 const vm = async <T>(method: string, path: string) => {
   pending++
   clearTimeout(refresh)
+  report()
   try {
     return await connection.sendRequest<T>(method, { path })
   } finally {
     if (--pending === 0) refresh = setTimeout(() => void server.languageFeatures.requestRefresh(false), 300)
+    report()
   }
 }
+
+// Whether types are still on their way, which the editor shows in its status bar: while
+// the VM sets the project up (the page says: nuxt dev writes .nuxt as it starts), while
+// packages load, and while reads from the VM are pending. Sent as LSP work-done
+// progress once it has lasted 250 ms, and ended once it has been over for a second, so
+// a quick read shows nothing, the gaps between rounds of reads do not flicker it, and
+// the problems the last round settles are published before it ends.
+let settling = false
+let loads = 0
+let progress: Promise<{ done: () => void }> | undefined
+let reportTimer: ReturnType<typeof setTimeout> | undefined
+function report() {
+  const busy = settling || loads > 0 || pending > 0
+  clearTimeout(reportTimer)
+  reportTimer = setTimeout(() => {
+    if (busy && !progress) {
+      progress = connection.window.createWorkDoneProgress().then((reporter) => {
+        reporter.begin('Loading types')
+        return reporter
+      })
+    } else if (!busy && progress) {
+      void progress.then(reporter => reporter.done())
+      progress = undefined
+    }
+  }, busy ? 250 : 1000)
+}
+function busyWhile(work: Promise<void>) {
+  loads++
+  report()
+  return work.finally(() => {
+    loads--
+    report()
+  })
+}
+connection.onNotification('playground/settling', (params: { settling: boolean }) => {
+  settling = params.settling
+  report()
+})
 const directory: FileStat = { type: FileType.Directory, ctime: 0, mtime: 0, size: 0 }
 
 // Outside ROOT there are only ROOT's and LIB's directories, and LIB's files.

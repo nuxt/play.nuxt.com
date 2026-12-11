@@ -198,7 +198,18 @@ These notes are for maintainers. They cover how each part of the playground work
   Nuxt's auto-imports, components and route types: it reads `.nuxt` and the
   project from the VM, the starter's declarations from the types pack, and the
   packages `pnpm add` installs later from the VM's `node_modules`. The VM's watcher
-  reports what changes in `.nuxt` and `node_modules`. It sees the project at
+  reports what changes in `.nuxt` and `node_modules`. When it starts and after each
+  install, it reads every package the pack doesn't hold whole (their declarations and
+  `package.json` files, up to 32 MB, in one command in the VM), as it reads `.nuxt`:
+  TypeScript finds files one import at a time, and read from the VM one by one, each
+  file cost a rebuild of its program (a share link with zod took 25 s of them). Each
+  symlink an install makes or moves is reported with its `package.json`, because Volar
+  keeps a directory it once found missing as missing: a package looked up before it was
+  installed stayed unresolved, `useServerQuery(listPosts)` showed `Ref<unknown, unknown>`
+  until Nuxt rewrote its tsconfigs, or for good. The status bar reads "typescript:
+  Loading types" (LSP work-done progress) while the VM installs, nuxt dev starts or
+  restarts, or the Modules view installs or removes a module, and while reads from the
+  VM are pending. It sees the project at
   `/project` (`root.ts`): TypeScript never lists the filesystem's root when it
   expands tsconfig includes. Completions in a template expression also come from the
   second place Vue generates it, inside setup, as `@vue/typescript-plugin` adds them in

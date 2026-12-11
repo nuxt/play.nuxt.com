@@ -388,6 +388,8 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
             restarted ? `Nuxt restarted in ${(restarted.took / 1000).toFixed(1)} s.` : 'Nuxt is still restarting: see the terminal.'
           ]
         })
+        // The editor's types are loading until the install and the restart are done.
+        project.whileSettling(work)
         const openConfig = { label: 'nuxt.config.ts', color: 'neutral' as const, variant: 'outline' as const, onClick: () => void vscode.window.showTextDocument(vscode.Uri.file(CONFIG)) }
         void toast.promise(work, {
           loading: { id, title: `${installing ? 'Installing' : 'Uninstalling'} ${npm}`, description: `Running ${commandLine(action, npm)}…` },

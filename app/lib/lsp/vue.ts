@@ -12,6 +12,8 @@ export interface ProjectFs {
   readDirectory: (path: string) => Promise<[string, 1 | 2][]>
   /** Calls back with each path that changes in .nuxt and node_modules' entries; returns the unsubscribe. */
   watchGenerated: (listener: (path: string) => void) => () => void
+  /** Calls back with whether the VM is still setting the project up (an install, nuxt dev starting or restarting), now and on each change; returns the unsubscribe. */
+  watchSettling: (listener: (settling: boolean) => void) => () => void
   exec: (command: string, args: string[]) => Promise<{ code: number, output: string }>
 }
 
@@ -33,6 +35,41 @@ linksIn(nm)
 linksIn(nm + '/.pnpm/node_modules')
 for (const id of fs.readdirSync(nm + '/.pnpm')) if (fs.existsSync(nm + '/.pnpm/' + id + '/node_modules')) linksIn(nm + '/.pnpm/' + id + '/node_modules')
 console.log(JSON.stringify(links))
+`
+
+// Prints every declaration and package.json of the packages `ids` names (pnpm's
+// directories in node_modules/.pnpm), as the types pack holds the starter's, up to
+// MAX_BYTES: TypeScript finds a package's files one import at a time, and read from the
+// VM one by one, each costs it a round of reads and a rebuild of its program (zod's
+// 258 declarations took 25 s). `ids` lists the packages read whole.
+const MAX_BYTES = 32 * 1048576
+const PACKAGES = (ids: string[]) => `
+const fs = require('node:fs')
+const root = process.cwd()
+const files = {}
+const read = []
+let bytes = 0
+for (const id of ${JSON.stringify(ids)}) {
+  const found = {}
+  let size = 0
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const path = dir + '/' + entry.name
+      if (entry.isDirectory()) walk(path)
+      else if (entry.isFile() && (entry.name === 'package.json' || /\\.d\\.([cm]?ts|vue\\.ts)$/.test(entry.name))) {
+        const text = fs.readFileSync(path, 'utf8')
+        found[path.slice(root.length)] = text
+        size += text.length
+      }
+    }
+  }
+  try { walk(root + '/node_modules/.pnpm/' + id + '/node_modules') } catch { continue }
+  if (bytes + size > ${MAX_BYTES}) continue
+  bytes += size
+  Object.assign(files, found)
+  read.push(id)
+}
+console.log(JSON.stringify({ ids: read, files }))
 `
 
 const DEBUG = new URLSearchParams(location.search).has('lspdebug')
@@ -132,6 +169,11 @@ function channel(project: ProjectFs): Channel {
         for (const path of Object.keys(files)) known.add(path)
         result = files
       }
+      else if (method === 'vm/links' || method === 'vm/packages') {
+        const { code, output } = await project.exec('node', ['-e', method === 'vm/links' ? LINKS : PACKAGES(data.params.ids)])
+        if (code === 0) result = JSON.parse(output.trim().split('\n').pop()!)
+        if (method === 'vm/links' && result) relinked(result as Record<string, string>)
+      }
     } catch { /* missing: null */ }
     worker.postMessage({ jsonrpc: '2.0', id: data.id, result })
   })
@@ -154,6 +196,18 @@ function channel(project: ProjectFs): Channel {
     worker.postMessage({ jsonrpc: '2.0', method: 'playground/changed', params: { paths: changes.map(c => c.uri.slice(`file://${ROOT}`.length)) } })
     worker.postMessage({ jsonrpc: '2.0', method: 'workspace/didChangeWatchedFiles', params: { changes } })
   }
+  // Volar keeps a directory it once found missing as missing, and takes a created
+  // directory for a file, so a package looked up before it was installed stayed
+  // unresolved (`@nuxthub/functions/server`: until nuxt's tsconfigs changed and the server
+  // read the project again, or never). A file inside a directory marks it as there, so
+  // each link an install made or moved is reported with its package.json. The first
+  // answer, read before the server looked anything up, only sets what came before.
+  let links: Record<string, string> | undefined
+  const relinked = (next: Record<string, string>) => {
+    const moved = links && Object.keys(next).filter(path => links![path] !== next[path])
+    links = next
+    if (moved?.length) notify(moved.map(path => ({ uri: `file://${ROOT}${path}/package.json`, type: 1 as const })))
+  }
   const nuxt = new Set<string>()
   const packages = new Set<string>()
   let nuxtTimer: ReturnType<typeof setTimeout> | undefined
@@ -168,19 +222,20 @@ function channel(project: ProjectFs): Channel {
         notify(await Promise.all(paths.map(change)))
       }, 200)
     } else if (path.startsWith('/node_modules/')) {
-      // An install touches thousands of files: wait for it to settle, then read the
-      // symlinks it left before telling the server which packages came and went.
+      // An install touches thousands of files: wait for it to settle, then have the
+      // server read the symlinks and the new packages it left (vm/links, vm/packages)
+      // before telling it which packages came and went.
       packages.add(path)
       clearTimeout(packagesTimer)
       packagesTimer = setTimeout(async () => {
         const paths = [...packages]
         packages.clear()
-        const { code, output } = await project.exec('node', ['-e', LINKS])
-        if (code === 0) worker.postMessage({ jsonrpc: '2.0', method: 'playground/links', params: JSON.parse(output.trim().split('\n').pop()!) })
+        worker.postMessage({ jsonrpc: '2.0', method: 'playground/installed' })
         notify(await Promise.all(paths.map(change)))
       }, 1000)
     }
   })
+  const unwatchSettling = project.watchSettling(settling => worker.postMessage({ jsonrpc: '2.0', method: 'playground/settling', params: { settling } }))
   return {
     send: (message) => {
       if (DEBUG) console.debug(`[vue-lsp] ${Math.round(performance.now())} ->`, JSON.stringify(message).slice(0, 3000))
@@ -216,6 +271,7 @@ function channel(project: ProjectFs): Channel {
     },
     dispose: () => {
       unwatch()
+      unwatchSettling()
       clearTimeout(nuxtTimer)
       clearTimeout(packagesTimer)
       worker.terminate()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The Modules view's pane (app/modules.ts holds its state and runs the CLI).
 import { computed, onMounted, ref } from 'vue'
-import type { Module, ModulesModel } from '../modules'
+import type { Module, ModulesModel, UnlistedModule } from '../modules'
 
 const props = defineProps<{ model: ModulesModel }>()
 
@@ -58,11 +58,13 @@ const sections = computed(() => {
   // Without a category, Nuxt's own modules come before the community's.
   const official = c ? [] : rest.filter(m => m.type === 'official')
   const others = rest.filter(m => !official.includes(m))
+  // The project's modules the catalog does not list have no category.
+  const unlisted = c ? [] : props.model.unlisted.filter(m => !q || [m.npm, m.description].some(s => s.toLowerCase().includes(q)))
   return [
-    { title: 'Installed', modules: installed },
-    { title: 'Official', modules: official },
-    { title: q || c ? 'Results' : 'Popular', modules: others }
-  ].filter(section => section.modules.length)
+    { title: 'Installed', modules: installed, unlisted },
+    { title: 'Official', modules: official, unlisted: [] },
+    { title: q || c ? 'Results' : 'Popular', modules: others, unlisted: [] }
+  ].filter(section => section.modules.length + section.unlisted.length)
 })
 
 const count = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n)
@@ -80,6 +82,13 @@ function action(m: Module) {
     label: busy === 'install' ? 'Installing…' : busy === 'uninstall' ? 'Uninstalling…' : installed ? 'Uninstall' : 'Install',
     title: `${installed ? `Uninstall ${m.npm} and remove it from` : `Install ${m.npm} and add it to`} nuxt.config.ts`
   }
+}
+
+const openNpm = (npm: string) => void window.open(`https://www.npmjs.com/package/${npm}`, '_blank', 'noopener')
+
+/** Its version, or why it has none, and the layer that adds it. */
+function details(m: UnlistedModule) {
+  return [m.installed ? m.version && `v${m.version}` : 'Not installed', m.layer && `from ${m.layer}`].filter(Boolean).join(' · ')
 }
 
 onMounted(() => props.model.load())
@@ -124,7 +133,7 @@ onMounted(() => props.model.load())
       </p>
       <section v-for="section in sections" v-else :key="section.title">
         <h3 class="sticky top-0 z-1 px-2 pt-2 pb-1 bg-muted text-[11px] font-semibold uppercase tracking-wider text-muted">
-          {{ section.title }} · {{ section.modules.length }}
+          {{ section.title }} · {{ section.modules.length + section.unlisted.length }}
         </h3>
         <div v-for="m in section.modules" :key="m.npm" class="flex gap-2.5 p-2 hover:bg-elevated/60">
           <UAvatar :src="iconUrl(m)" icon="i-lucide-puzzle" alt="" size="lg" loading="lazy" class="rounded-md bg-elevated" :ui="{ image: 'rounded-md object-contain' }" />
@@ -154,6 +163,37 @@ onMounted(() => props.model.load())
                 size="xs"
                 class="shrink-0"
                 @click="model.run(m.npm, action(m).installed ? 'uninstall' : 'install')"
+              />
+            </div>
+            <pre v-if="model.errors[m.npm]" class="mt-1 max-h-30 overflow-auto rounded-md bg-error/10 px-1.5 py-1 text-[11px] text-error whitespace-pre-wrap">{{ model.errors[m.npm] }}</pre>
+          </div>
+        </div>
+        <div v-for="m in section.unlisted" :key="m.npm" class="flex gap-2.5 p-2 hover:bg-elevated/60">
+          <UAvatar icon="i-lucide-package" alt="" size="lg" class="rounded-md bg-elevated" />
+          <div class="flex flex-col flex-1 min-w-0 gap-0.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <button type="button" :title="`Open ${m.npm} on npm`" class="min-w-0 truncate text-sm font-semibold text-highlighted text-start hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-none cursor-pointer" @click="openNpm(m.npm)">
+                {{ m.npm }}
+              </button>
+              <UBadge label="Unlisted" color="neutral" variant="subtle" size="sm" title="Not listed on nuxt.com/modules" class="shrink-0" />
+            </div>
+            <p v-if="m.description" class="text-xs/4 text-muted line-clamp-2">
+              {{ m.description }}
+            </p>
+            <div class="flex items-center gap-1.5 min-h-6 mt-0.5">
+              <span :title="m.installed ? undefined : `In nuxt.config.ts but not in node_modules${m.version ? `: v${m.version} is the latest on npm` : ''}`" class="flex-1 min-w-0 truncate text-[11px] text-dimmed tabular-nums">{{ details(m) }}</span>
+              <!-- `nuxt module remove` edits the project's nuxt.config only, not a layer's. -->
+              <UButton
+                v-if="!m.layer"
+                :label="model.busy?.npm === m.npm ? (m.installed ? 'Uninstalling…' : 'Removing…') : m.installed ? 'Uninstall' : 'Remove'"
+                :title="m.installed ? `Uninstall ${m.npm} and remove it from nuxt.config.ts` : `Remove ${m.npm} from nuxt.config.ts`"
+                :loading="model.busy?.npm === m.npm"
+                :disabled="Boolean(model.busy)"
+                color="neutral"
+                variant="outline"
+                size="xs"
+                class="shrink-0"
+                @click="model.run(m.npm, 'uninstall')"
               />
             </div>
             <pre v-if="model.errors[m.npm]" class="mt-1 max-h-30 overflow-auto rounded-md bg-error/10 px-1.5 py-1 text-[11px] text-error whitespace-pre-wrap">{{ model.errors[m.npm] }}</pre>

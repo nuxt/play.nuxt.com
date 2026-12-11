@@ -59,7 +59,8 @@ export interface UnlistedModule {
 /**
  * Skips the comment, string or regular expression literal at `i`, if any: the index
  * after it, else `i`. A `/` starts a regular expression where a value can start,
- * after an operator, punctuation or a keyword such as `return`, and is a division after a value.
+ * after an operator (not postfix `++`/`--`), punctuation or a keyword such as `return`,
+ * and is a division after a value.
  */
 function skip(source: string, i: number) {
   const c = source[i]
@@ -76,7 +77,7 @@ function skip(source: string, i: number) {
     while (j < source.length && source[j] !== c) j += source[j] === '\\' ? 2 : 1
     return j + 1
   }
-  if (c === '/' && /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|void|delete|throw|case|do|else|in|of|yield|await|new))\s*$/.test(source.slice(Math.max(0, i - 10), i))) {
+  if (c === '/' && /(?:^|[(,=:[!&|?{};*%<>~^]|(?<![+\-])[+\-]|\b(?:return|typeof|void|delete|throw|case|do|else|in|of|yield|await|new))\s*$/.test(source.slice(Math.max(0, i - 10), i))) {
     let j = i + 1
     let inClass = false
     for (; j < source.length && source[j] !== '\n'; j++) {
@@ -88,6 +89,17 @@ function skip(source: string, i: number) {
     return j
   }
   return i
+}
+
+/** Where `export default` is, outside comments and strings; 0 when there is none. */
+function exportStart(source: string) {
+  for (let i = 0; i < source.length;) {
+    const next = skip(source, i)
+    if (next !== i) i = next
+    else if (/^export\s+default\b/.test(source.slice(i, i + 32)) && !/[\w$]/.test(source[i - 1] ?? '')) return i
+    else i++
+  }
+  return 0
 }
 
 /** Skips whitespace and comments from `i`. */
@@ -138,7 +150,7 @@ const literal = (text: string) => text.match(/^(['"`])([^'"`$\\]*)\1$/)?.[2] ?? 
 function configEntries(source: string, key: 'modules' | 'extends'): (string | null)[] {
   let depth = 0
   // The exported object's, not one declared before it, such as `const defaults = { modules }`.
-  for (let i = Math.max(0, source.search(/\bexport\s+default\b/)); i < source.length;) {
+  for (let i = exportStart(source); i < source.length;) {
     const next = skip(source, i)
     if (next !== i) {
       // A quoted key: 'modules': [...]
@@ -447,10 +459,11 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
       }
 
       // package.json and the nuxt.configs change under the view: the CLI writes them in
-      // the VM, and someone may edit them by hand. node_modules too: an install in the
-      // terminal lands there after package.json changes.
+      // the VM, and someone may edit them by hand. A file or directory that comes or goes
+      // may be a layer: deleting or renaming one reports only the directory itself.
+      // node_modules too: an install in the terminal lands there after package.json changes.
       const off = files.onDidChange((changes) => {
-        if (changes.some(({ path }) => path === '/package.json' || CONFIG_EXTENSIONS.some(ext => path.endsWith(`/nuxt.config.${ext}`)) || path.startsWith('/layers/'))) void update()
+        if (changes.some(({ type, path }) => type !== 'changed' || path === '/package.json' || CONFIG_EXTENSIONS.some(ext => path.endsWith(`/nuxt.config.${ext}`)))) void update()
       })
       let settle: ReturnType<typeof setTimeout> | undefined
       const unwatch = project.watchGenerated((path) => {

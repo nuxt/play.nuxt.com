@@ -21,6 +21,7 @@ const KINDS: { key: TraceSpanKind, label: string }[] = [
   { key: 'server', label: 'server' },
   { key: 'request', label: 'request' },
   { key: 'render', label: 'render' },
+  { key: 'function', label: 'function' },
   { key: 'plugin', label: 'plugin' },
   { key: 'middleware', label: 'middleware' },
   { key: 'data', label: 'data' },
@@ -32,6 +33,7 @@ const KIND_BAR: Record<TraceSpanKind, string> = {
   server: 'bg-neutral-500/70 dark:bg-neutral-400/70',
   request: 'bg-emerald-500',
   render: 'bg-emerald-400',
+  function: 'bg-teal-500',
   plugin: 'bg-sky-500',
   middleware: 'bg-violet-500',
   data: 'bg-amber-500',
@@ -43,6 +45,7 @@ const KIND_TEXT: Record<TraceSpanKind, string> = {
   server: 'text-muted',
   request: 'text-emerald-600 dark:text-emerald-400',
   render: 'text-emerald-600 dark:text-emerald-400',
+  function: 'text-teal-600 dark:text-teal-400',
   plugin: 'text-sky-600 dark:text-sky-400',
   middleware: 'text-violet-600 dark:text-violet-400',
   data: 'text-amber-600 dark:text-amber-400',
@@ -193,7 +196,7 @@ function toggleSpan(id: string) {
         icon="i-lucide-search"
         :ui="{ base: 'font-mono text-[11px]' }"
       />
-      <div v-if="presentKinds.length > 1 || hasErrors" class="flex flex-wrap items-center gap-1">
+      <div v-if="presentKinds.length > 1 || hasErrors || filter !== 'all'" class="flex flex-wrap items-center gap-1">
         <button
           type="button"
           class="px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer"

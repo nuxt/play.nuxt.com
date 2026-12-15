@@ -53,11 +53,23 @@ function findProjectFile(files: FileSystem, span: TraceSpan, req: TraceRequest):
     }
   }
 
+  // 3b. Nuxt server function -> server/functions/<file>.*
+  if (span.kind === 'function') {
+    const fnFile = String(span.attrs['function.file'] || '').replace(/^\/+|\/+$/g, '')
+    if (fnFile) {
+      const hit = all.find(p => p.startsWith('/server/functions/') && (p.includes(`/${fnFile}.`) || p.includes(`/${fnFile}/index.`)))
+      if (hit) return hit
+    }
+  }
+
   // 4. Server route -> server/api/... or server/routes/...
   if (span.kind === 'server') {
     const routePath = String(span.attrs['url.path'] || req.path).split('?')[0] || '/'
     const clean = routePath.replace(/^\/+|\/+$/g, '')
     if (clean) {
+      const method = String(span.attrs['http.method'] || req.method || '').toLowerCase()
+      const methodHit = method && all.find(p => p.startsWith('/server/') && (p.includes(`/${clean}.${method}.`) || p.includes(`/${clean}/index.${method}.`)))
+      if (methodHit) return methodHit
       const hit = all.find(p => p.startsWith('/server/') && (p.includes(`/${clean}.`) || p.includes(`/${clean}/index.`)))
       if (hit) return hit
     }

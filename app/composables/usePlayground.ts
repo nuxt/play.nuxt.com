@@ -453,6 +453,7 @@ export function usePlayground() {
       await vivari.fs.writeFile('/home/user/.nuxtrc', [
         'fonts.apiBase=https://proxy.unifont.dev',
         'tracingChannel.nuxt=true',
+        'tracingChannel.functions=true',
         'tracingChannel.srvx=true',
         'tracingChannel.h3=false',
         'tracingChannel.unstorage=false',

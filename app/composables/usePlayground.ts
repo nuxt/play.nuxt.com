@@ -157,10 +157,6 @@ const VM_ENV = {
   // (vue-demi's, under @nuxt/ui, @nuxt/content and @nuxt/image) after installing
   // everything; this makes that the warning pnpm 10 printed.
   pnpm_config_strict_dep_builds: 'false',
-  // Imported repositories with pnpm-workspace.yaml or .npmrc (e.g. shamefullyHoist)
-  // differ from the starter's node_modules layout; without this, pnpm prompts
-  // interactively to purge node_modules and hangs installPackages (which has no stdin).
-  pnpm_config_confirm_modules_purge: 'false',
   // PNPMFILE below, for every pnpm the VM runs.
   pnpm_config_global_pnpmfile: '/home/user/.config/pnpm/pnpmfile.cjs'
 }
@@ -655,8 +651,13 @@ export function usePlayground() {
   async function installPackages(vm: VivariInstance, term: Terminal) {
     term.write('\x1B[2m$ pnpm install --ignore-scripts\x1B[0m\r\n')
     // Without the project's own scripts: its postinstall is `nuxt prepare`, which
-    // nuxt dev does next anyway.
-    const proc = await vm.spawn('pnpm', ['install', '--ignore-scripts'], { cwd: APP_DIR, env: VM_ENV })
+    // nuxt dev does next anyway. CI=true disables pnpm 11's interactive node_modules
+    // purge prompt (e.g. when an imported repo's pnpm-workspace.yaml sets
+    // shamefullyHoist: true); --no-frozen-lockfile overrides CI's frozen-lockfile default.
+    const proc = await vm.spawn('pnpm', ['install', '--ignore-scripts', '--no-frozen-lockfile'], {
+      cwd: APP_DIR,
+      env: { ...VM_ENV, CI: 'true' }
+    })
     for await (const chunk of proc.output) {
       term.write(chunk.replace(/\r?\n/g, '\r\n'))
       logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)

@@ -79,6 +79,14 @@ function isStartupProbe(method, rawPath, req, ev) {
     && !hasHeader(headers, 'referer')
     && !hasHeader(headers, 'sec-fetch-mode')
 }
+// Internal SSR sub-requests (e.g. useFetch / useAsyncData calling /api/* or /_functions/*
+// via Nitro's localFetch) should nest under their parent SSR trace instead of creating
+// separate top-level traces.
+function isInternalSubRequest(event) {
+  if (event?.node?.req?.__unenv__) return true
+  if (event?.req && !event.req.runtime?.node) return true
+  return false
+}
 const CHANNELS = [
   ['srvx.request', 'server'],
   ['nuxt.request', 'request'],
@@ -233,6 +241,7 @@ export default function playTracingPlugin(nitroApp) {
       spanSeq: 0,
       pending: new WeakMap(),
       eventTraces: new WeakMap(),
+      subRequests: new WeakMap(),
       activeRenders: [],
       activeFnCalls: new Map(),
       emit(trace) {
@@ -299,6 +308,21 @@ export default function playTracingPlugin(nitroApp) {
         if (event['~app'] && typeof event['~app'] === 'object') state.eventTraces.set(event['~app'], trace)
         const req = event.req || event.node?.req
         if (req && typeof req === 'object') state.eventTraces.set(req, trace)
+      },
+      bindSubRequest(event, sub) {
+        if (!event || typeof event !== 'object') return
+        state.subRequests.set(event, sub)
+        if (event['~app'] && typeof event['~app'] === 'object') state.subRequests.set(event['~app'], sub)
+        const req = event.req || event.node?.req
+        if (req && typeof req === 'object') state.subRequests.set(req, sub)
+      },
+      lookupSubRequest(event) {
+        if (!event || typeof event !== 'object') return null
+        return state.subRequests.get(event)
+          || (event['~app'] && state.subRequests.get(event['~app']))
+          || (event.req && state.subRequests.get(event.req))
+          || (event.node?.req && state.subRequests.get(event.node.req))
+          || null
       },
       lookupEvent(event) {
         if (!event || typeof event !== 'object') return null
@@ -469,12 +493,13 @@ export default function playTracingPlugin(nitroApp) {
               : undefined)
         const stackLoc = err?.stack ? extractStackLocation(err.stack) : {}
 
+        const inRender = state.activeRenders.includes(trace)
         if (channel === 'srvx.request' && trace.status === undefined && message.result?.status) {
           trace.status = message.result.status
-        } else if (channel === 'nuxt.functions.call' && trace.status === undefined && typeof message.status === 'number') {
+        } else if (channel === 'nuxt.functions.call' && trace.status === undefined && !inRender && typeof message.status === 'number') {
           trace.status = message.status
         }
-        if (err && !trace.error) trace.error = err
+        if (err && !trace.error && (!inRender || startedHere)) trace.error = err
 
         trace.spans.push({
           id: state.runId + '-sp-' + (++state.spanSeq),
@@ -509,11 +534,68 @@ export default function playTracingPlugin(nitroApp) {
       const rawUrl = event?.url?.pathname
         ? event.url.pathname + (event.url.search || '')
         : (event?.path || event?.node?.req?.url || '/')
+
+      if (isInternalSubRequest(event)) {
+        const fromAls = state.als?.getStore?.()
+        const parent = state.lookupUnctx()
+          || (fromAls && !fromAls.emitted ? fromAls : null)
+          || (state.activeRenders.length ? state.activeRenders[state.activeRenders.length - 1] : null)
+        if (parent && !parent.emitted) {
+          state.bindEvent(event, parent)
+          const path = safePath(rawUrl)
+          if (!parent.skipped && !isSkippedPath(path.split('?')[0])) {
+            state.bindSubRequest(event, {
+              parent,
+              method: method || 'GET',
+              path,
+              startPerf: now(),
+              done: false,
+              error: undefined
+            })
+          }
+          return
+        }
+      }
+
       const trace = state.createTrace(method, rawUrl, 'hook', null, event)
       state.bindEvent(event, trace)
     })
 
+    const finishSubRequest = (sub, status) => {
+      if (sub.done) return
+      sub.done = true
+      const parent = sub.parent
+      if (!parent || parent.emitted || parent.skipped) return
+      const startOffset = Math.max(0, Number((sub.startPerf - parent.startPerf).toFixed(2)))
+      const duration = Math.max(0, Number((now() - sub.startPerf).toFixed(2)))
+      const endOffset = startOffset + duration
+      const hasChildFunction = parent.spans.some(
+        s => s.kind === 'function' && s.startOffset >= startOffset - 0.5 && s.startOffset <= endOffset + 0.5
+      )
+      if (!hasChildFunction || sub.error || (status !== undefined && status >= 400)) {
+        parent.spans.push({
+          id: state.runId + '-sp-' + (++state.spanSeq),
+          channel: 'nitro.request',
+          kind: 'server',
+          name: sub.method + ' ' + sub.path,
+          startOffset,
+          duration,
+          error: sub.error,
+          attrs: {
+            'http.method': sub.method,
+            'url.path': sub.path,
+            ...(status !== undefined ? { 'http.status_code': status } : {})
+          }
+        })
+      }
+    }
+
     const finishHook = (event, status) => {
+      const sub = state.lookupSubRequest(event)
+      if (sub) {
+        finishSubRequest(sub, status)
+        return
+      }
       const trace = state.lookupEvent(event)
       if (!trace || trace.emitted) return
       if (status !== undefined) trace.status = status
@@ -529,6 +611,12 @@ export default function playTracingPlugin(nitroApp) {
       finishHook(event?.event || event, response?.status)
     })
     nitroApp.hooks.hook('error', (error, ctx) => {
+      const sub = state.lookupSubRequest(ctx?.event)
+      if (sub) {
+        sub.error = formatError(error)
+        finishSubRequest(sub, error?.statusCode || error?.status || 500)
+        return
+      }
       const trace = state.lookupEvent(ctx?.event)
       if (!trace || trace.emitted) return
       trace.error = formatError(error)

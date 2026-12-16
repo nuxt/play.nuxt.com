@@ -88,6 +88,7 @@ const resetOpen = ref(false)
 const resetting = ref(false)
 // Importing a repository leaves this page, whose draft keeps its changes.
 const importOpen = ref(false)
+const templateOpen = ref(false)
 const here = location.hash.startsWith('#files=') ? 'this shared project' : source ? importName(source) : `the ${STARTERS[starter].label} starter`
 function confirmReset() {
   resetting.value = true
@@ -143,17 +144,19 @@ function confirmSwitch(carry: boolean) {
   void switchStarter(switchingTo.value!, carry)
 }
 // The menu by the title: the starters, then the repository this page imports, if any,
-// and Import from URL, which opens its dialog. It shows the import on an import's page,
-// whose item opens the import's details.
+// Import a Nuxt template and Import from URL, which open their dialogs. It shows the
+// import on an import's page, whose item opens the import's details.
 const menuValue = source ? 'import' : starter
 const starterItems = computed(() => [
   ...(Object.keys(STARTERS) as StarterId[]).map(id => ({ label: STARTERS[id].label, value: id, description: versions[id], icon: 'i-simple-icons-nuxt' })),
   { type: 'separator' as const },
   ...source ? [{ label: importName(source), value: 'import', description: `${FORGES[source.forge].label}${source.ref ? ` at ${source.ref.slice(0, 12)}` : ''}, on ${STARTERS[starter].label}`, icon: FORGES[source.forge].icon }] : [],
+  { label: 'Import a Nuxt template…', value: 'import-template', description: 'Pick a template from nuxt.com', icon: 'i-lucide-layout-template' },
   { label: 'Import from URL…', value: 'import-url', description: 'Paste a public repository’s link', icon: 'i-lucide-import' }
 ])
 function pickMenu(value?: string) {
-  if (value === 'import-url') importOpen.value = true
+  if (value === 'import-template') templateOpen.value = true
+  else if (value === 'import-url') importOpen.value = true
   else if (value === 'import' && imported.value) importDetailsOpen.value = true
   else if (value && value in STARTERS) pickStarter(value as StarterId)
 }
@@ -483,6 +486,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
       </UDashboardPanel>
     </UDashboardGroup>
 
+    <TemplateDialog v-model:open="templateOpen" :changed="changed" :here="here" :leave="leave" />
     <ImportDialog v-model:open="importOpen" :changed="changed" :here="here" :leave="leave" />
 
     <UModal

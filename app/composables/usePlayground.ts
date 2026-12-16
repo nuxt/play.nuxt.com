@@ -157,6 +157,10 @@ const VM_ENV = {
   // (vue-demi's, under @nuxt/ui, @nuxt/content and @nuxt/image) after installing
   // everything; this makes that the warning pnpm 10 printed.
   pnpm_config_strict_dep_builds: 'false',
+  // Imported repositories with pnpm-workspace.yaml or .npmrc (e.g. shamefullyHoist)
+  // differ from the starter's node_modules layout; without this, pnpm prompts
+  // interactively to purge node_modules and hangs installPackages (which has no stdin).
+  pnpm_config_confirm_modules_purge: 'false',
   // PNPMFILE below, for every pnpm the VM runs.
   pnpm_config_global_pnpmfile: '/home/user/.config/pnpm/pnpmfile.cjs'
 }

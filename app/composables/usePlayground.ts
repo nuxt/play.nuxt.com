@@ -194,6 +194,28 @@ if (fs.existsSync(list)) {
 }
 `
 
+// Exposes pnpm's hidden-hoisted transitive dependencies (node_modules/.pnpm/node_modules)
+// in root node_modules without changing .modules.yaml (which would make pnpm purge the
+// starter's pre-installed node_modules). Imported repos that relied on shamefullyHoist
+// or npm/yarn/bun hoisting (e.g. importing `unocss` via `@unocss/nuxt`) then resolve them.
+const HOISTER = `
+const fs = require('node:fs')
+const nm = ${JSON.stringify(APP_DIR)} + '/node_modules'
+const hidden = nm + '/.pnpm/node_modules'
+const link = (src, dst) => { try { fs.lstatSync(dst) } catch { fs.symlinkSync(src, dst) } }
+if (fs.existsSync(hidden)) {
+  for (const entry of fs.readdirSync(hidden)) {
+    if (entry.startsWith('.')) continue
+    if (entry.startsWith('@')) {
+      fs.mkdirSync(nm + '/' + entry, { recursive: true })
+      for (const sub of fs.readdirSync(hidden + '/' + entry)) link('../.pnpm/node_modules/' + entry + '/' + sub, nm + '/' + entry + '/' + sub)
+    } else {
+      link('.pnpm/node_modules/' + entry, nm + '/' + entry)
+    }
+  }
+}
+`
+
 // Prints the path of each entry that changes in the project, relative to it, one per
 // line. It runs in the VM because vivari.fs.watch reports only the page's own
 // writes, not a process's (npm, nuxt). One fs.watch per directory: Node's recursive
@@ -616,7 +638,10 @@ export function usePlayground() {
         watchPreview(iframe)
       })
       const term = await terminal
-      if (installRestored.value) term.write(`\x1B[2mnode_modules: restored from this browser's last install of this project (${installRestored.value})\x1B[0m\r\n`)
+      if (installRestored.value) {
+        term.write(`\x1B[2mnode_modules: restored from this browser's last install of this project (${installRestored.value})\x1B[0m\r\n`)
+        await hoistHiddenDeps(vivari)
+      }
       if (install) {
         phase.value = 'installing'
         await linked
@@ -651,15 +676,26 @@ export function usePlayground() {
   async function installPackages(vm: VivariInstance, term: Terminal) {
     term.write('\x1B[2m$ pnpm install --ignore-scripts\x1B[0m\r\n')
     // Without the project's own scripts: its postinstall is `nuxt prepare`, which
-    // nuxt dev does next anyway.
-    const proc = await vm.spawn('pnpm', ['install', '--ignore-scripts'], { cwd: APP_DIR, env: VM_ENV })
+    // nuxt dev does next anyway. CI=true disables pnpm 11's interactive node_modules
+    // purge prompt (e.g. when an imported repo's pnpm-workspace.yaml sets
+    // shamefullyHoist: true); --no-frozen-lockfile overrides CI's frozen-lockfile default.
+    const proc = await vm.spawn('pnpm', ['install', '--ignore-scripts', '--no-frozen-lockfile'], {
+      cwd: APP_DIR,
+      env: { ...VM_ENV, CI: 'true' }
+    })
     for await (const chunk of proc.output) {
       term.write(chunk.replace(/\r?\n/g, '\r\n'))
       logs.value = (logs.value + stripAnsi(chunk)).slice(-20000)
     }
     const code = await proc.exit
+    if (code === 0) await hoistHiddenDeps(vm)
     term.write('\r\n')
     return code
+  }
+
+  async function hoistHiddenDeps(vm: VivariInstance) {
+    const hoist = await vm.spawn('node', ['-e', HOISTER], { cwd: APP_DIR })
+    if (await hoist.exit) console.error('[pnpm hoist]', await hoist.output.text())
   }
 
   // Vivari's interactive `sh`, on a TTY sized to the terminal: it edits the line,

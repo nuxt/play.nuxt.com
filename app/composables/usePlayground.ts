@@ -349,7 +349,7 @@ export function usePlayground() {
         const [packageJson, lockfile] = await Promise.all(['package.json', LOCKFILE].map(p => vm.fs.readFile(`${APP_DIR}/${p}`, 'utf-8') as Promise<string>))
         const t0 = performance.now()
         // Transferred from Vivari's worker, so on an ArrayBuffer of its own.
-        const bytes = await vm.snapshot(`${APP_DIR}/node_modules`, { exclude: ['.pnpm-store', '.pnpm-cache', '.cache', '.vite'] }) as Uint8Array<ArrayBuffer>
+        const bytes = await vm.snapshot(`${APP_DIR}/node_modules`, { exclude: ['.pnpm-store', '.pnpm-cache', '.cache', '.vite', '_play_tracing'] }) as Uint8Array<ArrayBuffer>
         const packed = performance.now() - t0
         await saveInstall([...new Set([await installKey(packageJson, lockfile), before])], bytes, lockfile!)
         console.info(`[installs] kept node_modules: ${(bytes.byteLength / 1048576).toFixed(1)} MB, packed in ${Math.round(packed)} ms, written in ${Math.round(performance.now() - t0 - packed)} ms`)
@@ -448,8 +448,6 @@ export function usePlayground() {
       // ~/.nuxtrc under the project's own config, which can still set fonts.apiBase.
       // It also enables Nuxt/Nitro diagnostics_channel tracing and registers the
       // playground's trace collector plugin without touching the user's nuxt.config.ts.
-      await vivari.fs.mkdir(TRACE_DIR, { recursive: true })
-      await vivari.fs.writeFile(TRACE_PLUGIN_PATH, TRACING_PLUGIN)
       await vivari.fs.writeFile('/home/user/.nuxtrc', [
         'fonts.apiBase=https://proxy.unifont.dev',
         'tracingChannel.nuxt=true',
@@ -618,8 +616,6 @@ export function usePlayground() {
         phase.value = 'installing'
         await linked
         const code = await installPackages(vivari, term)
-        await vivari.fs.mkdir(TRACE_DIR, { recursive: true })
-        await vivari.fs.writeFile(TRACE_PLUGIN_PATH, TRACING_PLUGIN)
         mark('install')
         phase.value = 'starting'
         // Kept once the app has rendered, so packing it does not slow nuxt dev's start.
@@ -632,6 +628,10 @@ export function usePlayground() {
           })
         }
       }
+      // Write the tracing collector after any node_modules restore or pnpm install so a
+      // cached install snapshot can never overwrite it with a stale version.
+      await vivari.fs.mkdir(TRACE_DIR, { recursive: true })
+      await vivari.fs.writeFile(TRACE_PLUGIN_PATH, TRACING_PLUGIN)
       await openShell(vivari, term, `nuxt dev --port ${PORT}`)
       mark('spawn')
     } catch (e) {

@@ -54,15 +54,16 @@ export function checkHead(head: PreviewHead, extra: { ssr?: PreviewHead | null, 
   const { meta } = head
   const checks: SeoCheck[] = []
 
-  const length = (key: string, label: string, value: string | undefined, min: number, max: number, missing: string, cut: string) => {
-    if (!value) return checks.push({ key, label, state: 'missing', hint: missing })
+  // A tag a platform replaces with another one the page has, as og:title with the <title>, passes.
+  const length = (key: string, label: string, value: string | undefined, min: number, max: number, missing: string, cut: string, fallback?: string) => {
+    if (!value) return checks.push(fallback ? { key, label, state: 'pass', hint: fallback } : { key, label, state: 'missing', hint: missing })
     const n = value.length
     checks.push({ key, label, value, state: n > max || n < min ? 'warn' : 'pass', hint: n > max ? `${chars(n)}: ${cut} past about ${max}` : n < min ? `${chars(n)}: aim for ${min} to ${max}` : chars(n) })
   }
   length('title', '<title>', head.title, 10, 60, 'Search results and tabs show the URL instead', 'Google cuts titles')
   length('description', 'description', meta.description, 50, 160, 'Google picks a snippet from the page’s text', 'Google cuts descriptions')
-  length('og:title', 'og:title', meta['og:title'], 1, 90, head.title ? 'Social cards fall back to the <title>' : 'Social cards show the URL', 'Facebook cuts titles')
-  length('og:description', 'og:description', meta['og:description'], 1, 200, meta.description ? 'Social cards fall back to the description' : 'Social cards show no description', 'social cards cut descriptions')
+  length('og:title', 'og:title', meta['og:title'], 1, 90, 'Social cards show the URL', 'Facebook cuts titles', head.title && 'Falls back to the <title>')
+  length('og:description', 'og:description', meta['og:description'], 1, 200, 'Social cards show no description', 'social cards cut descriptions', meta.description && 'Falls back to the description')
 
   const image = meta['og:image']
   if (!image) checks.push({ key: 'og:image', label: 'og:image', state: 'missing', hint: 'Links share without an image' })
@@ -77,7 +78,8 @@ export function checkHead(head: PreviewHead, extra: { ssr?: PreviewHead | null, 
   else if (!['summary', 'summary_large_image', 'app', 'player'].includes(card)) checks.push({ key: 'twitter:card', label: 'twitter:card', value: card, state: 'warn', hint: 'Not a card type: summary or summary_large_image' })
   else checks.push({ key: 'twitter:card', label: 'twitter:card', value: card, state: 'pass', hint: card === 'summary' ? 'Small card' : card === 'summary_large_image' ? 'Wide image' : '' })
 
-  if (!head.canonical) checks.push({ key: 'canonical', label: 'canonical', state: 'missing', hint: 'Search engines guess which URL is the page’s own' })
+  // Optional: search engines pick the URL themselves; it matters when several URLs serve one page.
+  if (!head.canonical) checks.push({ key: 'canonical', label: 'canonical', state: 'pass', hint: 'Optional' })
   else if (isInvalid(head.canonical)) checks.push({ key: 'canonical', label: 'canonical', value: head.canonical, state: 'warn', hint: 'Not a valid URL' })
   else checks.push({ key: 'canonical', label: 'canonical', value: head.canonical, state: isAbsolute(head.canonical) ? 'pass' : 'warn', hint: isAbsolute(head.canonical) ? '' : 'Relative: use an absolute URL' })
 

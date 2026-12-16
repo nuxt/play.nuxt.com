@@ -110,6 +110,7 @@ export default defineNuxtConfig({
             src: '^/$',
             has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }],
             headers: {
+              ...isolation,
               'Content-Type': 'text/markdown; charset=utf-8',
               'Content-Location': '/llms.txt',
               'Vary': 'Accept'

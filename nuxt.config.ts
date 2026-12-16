@@ -86,6 +86,7 @@ export default defineNuxtConfig({
   },
   routeRules: {
     '/**': { headers: isolation },
+    '/': { headers: { ...isolation, Vary: 'Accept' } },
     // The preview Service Worker controls the whole origin: the playground's, which
     // imports the SDK's.
     '/preview-sw.js': { headers: { ...isolation, 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' } },
@@ -100,6 +101,24 @@ export default defineNuxtConfig({
     // The Modules panel's catalog. nuxt.com sends no CORS headers, so the page reads it
     // through this origin.
     '/api/modules': { proxy: 'https://nuxt.com/api/v1/modules' }
+  },
+  nitro: {
+    vercel: {
+      config: {
+        routes: [
+          {
+            src: '^/$',
+            has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }],
+            headers: {
+              'Content-Type': 'text/markdown; charset=utf-8',
+              'Content-Location': '/llms.txt',
+              'Vary': 'Accept'
+            },
+            dest: '/llms.txt'
+          }
+        ]
+      }
+    }
   },
   hooks: {
     // The page prefetches every chunk, and the Vue language server's worker is 1.7 MB

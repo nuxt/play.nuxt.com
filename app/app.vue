@@ -181,8 +181,6 @@ function goTo() {
 const previewLive = computed(() => phase.value === 'ready' && serving.value)
 // What the editor's Pages view reads and drives.
 const preview = { path: previewPath, live: previewLive, open: openPreview }
-// Mobile shows the preview in a phone-width frame.
-const device = ref<'desktop' | 'mobile'>('desktop')
 
 // The app's own light, dark or system mode, for an app with @nuxtjs/color-mode
 // (./colormode.ts). The playground's toggle keeps its preference under another key.
@@ -369,20 +367,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
             <UTooltip text="Reload from the server">
               <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="sm" aria-label="Reload preview" :disabled="!previewLive" @click="openPreview()" />
             </UTooltip>
-            <div class="flex items-center max-sm:hidden" role="group" aria-label="Preview width">
-              <UTooltip text="Desktop">
-                <UButton
-                  icon="i-lucide-monitor" color="neutral" :variant="device === 'desktop' ? 'soft' : 'ghost'" size="sm"
-                  aria-label="Desktop width" :aria-pressed="device === 'desktop'" @click="device = 'desktop'"
-                />
-              </UTooltip>
-              <UTooltip text="Mobile">
-                <UButton
-                  icon="i-lucide-smartphone" color="neutral" :variant="device === 'mobile' ? 'soft' : 'ghost'" size="sm"
-                  aria-label="Mobile width" :aria-pressed="device === 'mobile'" @click="device = 'mobile'"
-                />
-              </UTooltip>
-            </div>
+            <SeoPopover :iframe="iframe" :live="previewLive" :path="previewPath" />
             <UDropdownMenu v-if="appMode" :items="appModeItems" :content="{ align: 'end' }">
               <UTooltip :text="appModeTip">
                 <UButton :icon="appModeIcon" color="neutral" variant="ghost" size="sm" aria-label="App color mode" data-testid="app-color-mode" />
@@ -411,13 +396,8 @@ function onTerminalResizeKey(e: KeyboardEvent) {
              with no body styles renders on the iframe's white, and one that sets
              color-scheme: dark differs from the iframe's light, so the browser paints it an
              opaque dark canvas. -->
-        <div class="relative flex-1 min-h-0" :class="device === 'mobile' && 'sm:bg-muted'">
-          <!-- 390 px is an iPhone's CSS width. Below sm, where the toggles hide, the
-               preview is about that wide already. -->
-          <iframe
-            ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]"
-            :class="device === 'mobile' && 'sm:inset-y-4 sm:mx-auto sm:w-[390px] sm:max-w-[calc(100%-2rem)] sm:h-[calc(100%-2rem)] sm:rounded-lg sm:ring sm:ring-default'"
-          />
+        <div class="relative flex-1 min-h-0">
+          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]" />
           <!-- Stays up on error too, so the failed step shows where the start stopped. -->
           <div v-if="!previewLoaded" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
             <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">

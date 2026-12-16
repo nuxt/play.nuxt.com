@@ -1,14 +1,11 @@
 <script setup lang="ts">
 // The Tracing view's pane (app/tracing.ts collects server + nuxt.* spans streamed from the VM).
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { TracingModel } from '../tracing'
 import type { TraceRequest, TraceSpan, TraceSpanKind } from '../tracing-collector'
 
 const props = defineProps<{ model: TracingModel }>()
 
-type FilterKey = 'all' | TraceSpanKind | 'errors'
-const filter = ref<FilterKey>('all')
-const query = ref('')
 const expandedReq = ref<string | null>(null)
 const selectedSpan = ref<string | null>(null)
 
@@ -16,18 +13,6 @@ const selectedSpan = ref<string | null>(null)
 watch(() => props.model.requests[0]?.id, (newest, prev) => {
   if (newest && !expandedReq.value && !prev) expandedReq.value = newest
 }, { immediate: true })
-
-const KINDS: { key: TraceSpanKind, label: string }[] = [
-  { key: 'server', label: 'server' },
-  { key: 'request', label: 'request' },
-  { key: 'render', label: 'render' },
-  { key: 'function', label: 'function' },
-  { key: 'plugin', label: 'plugin' },
-  { key: 'middleware', label: 'middleware' },
-  { key: 'data', label: 'data' },
-  { key: 'hook', label: 'hook' },
-  { key: 'island', label: 'island' }
-]
 
 const KIND_BAR: Record<TraceSpanKind, string> = {
   server: 'bg-neutral-500/70 dark:bg-neutral-400/70',
@@ -53,37 +38,8 @@ const KIND_TEXT: Record<TraceSpanKind, string> = {
   island: 'text-cyan-600 dark:text-cyan-400'
 }
 
-const presentKinds = computed(() => {
-  const seen = new Set<TraceSpanKind>()
-  for (const r of props.model.requests) for (const s of r.spans) seen.add(s.kind)
-  return KINDS.filter(k => seen.has(k.key))
-})
-
-const hasErrors = computed(() => props.model.requests.some(r => r.error || r.spans.some(s => s.error) || (r.status !== undefined && r.status >= 400)))
-
-const filteredRequests = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  return props.model.requests.filter((r) => {
-    if (filter.value === 'errors') {
-      if (!r.error && !r.spans.some(s => s.error) && !(r.status !== undefined && r.status >= 400)) return false
-    } else if (filter.value !== 'all') {
-      if (!r.spans.some(s => s.kind === filter.value)) return false
-    }
-    if (!q) return true
-    return r.path.toLowerCase().includes(q)
-      || r.method.toLowerCase().includes(q)
-      || r.spans.some(s => s.name.toLowerCase().includes(q) || s.channel.toLowerCase().includes(q))
-  })
-})
-
 function visibleSpans(req: TraceRequest) {
-  const q = query.value.trim().toLowerCase()
-  const list = req.spans.filter((s) => {
-    if (filter.value === 'errors') return !!s.error
-    if (filter.value !== 'all' && s.kind !== filter.value) return false
-    if (!q || req.path.toLowerCase().includes(q)) return true
-    return s.name.toLowerCase().includes(q) || s.channel.toLowerCase().includes(q)
-  })
+  const list = req.spans
   // Compute nesting depth by strict start/end containment so sequential fast spans stay siblings.
   const depths: number[] = []
   const stack: number[] = []
@@ -187,46 +143,6 @@ function toggleSpan(id: string) {
       </UTooltip>
     </div>
 
-    <!-- Filter bar -->
-    <div class="flex flex-col gap-1.5 px-2.5 py-1.5 border-b border-default">
-      <UInput
-        v-model="query"
-        size="xs"
-        placeholder="Filter path or span…"
-        icon="i-lucide-search"
-        :ui="{ base: 'font-mono text-[11px]' }"
-      />
-      <div v-if="presentKinds.length > 1 || hasErrors || filter !== 'all'" class="flex flex-wrap items-center gap-1">
-        <button
-          type="button"
-          class="px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer"
-          :class="filter === 'all' ? 'bg-primary/15 text-primary' : 'text-muted hover:text-highlighted hover:bg-elevated'"
-          @click="filter = 'all'"
-        >
-          All
-        </button>
-        <button
-          v-for="k in presentKinds"
-          :key="k.key"
-          type="button"
-          class="px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer"
-          :class="filter === k.key ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented' : 'text-muted hover:text-highlighted hover:bg-elevated/60'"
-          @click="filter = filter === k.key ? 'all' : k.key"
-        >
-          {{ k.label }}
-        </button>
-        <button
-          v-if="hasErrors"
-          type="button"
-          class="px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer"
-          :class="filter === 'errors' ? 'bg-error/15 text-error' : 'text-error/80 hover:text-error hover:bg-error/10'"
-          @click="filter = filter === 'errors' ? 'all' : 'errors'"
-        >
-          Errors
-        </button>
-      </div>
-    </div>
-
     <!-- Request list & timelines -->
     <div class="flex-1 min-h-0 overflow-auto" aria-live="polite">
       <p v-if="!model.live && !model.requests.length" class="m-3 text-xs/5 text-muted">
@@ -235,12 +151,9 @@ function toggleSpan(id: string) {
       <p v-else-if="!model.requests.length" class="m-3 text-xs/5 text-muted">
         No requests traced yet. Reload the preview or visit a route to record <code class="font-mono text-default">nuxt.*</code> spans.
       </p>
-      <p v-else-if="!filteredRequests.length" class="m-3 text-xs text-muted">
-        No requests match the current filter.
-      </p>
 
       <div v-else class="divide-y divide-default">
-        <div v-for="req in filteredRequests" :key="req.id" class="text-xs">
+        <div v-for="req in model.requests" :key="req.id" class="text-xs">
           <!-- Request header row -->
           <div
             class="group flex items-center gap-1.5 ps-2 pe-1.5 py-1.5 hover:bg-elevated/60"
@@ -291,7 +204,7 @@ function toggleSpan(id: string) {
             </div>
 
             <p v-if="!visibleSpans(req).length" class="px-3 py-1.5 text-[11px] text-muted">
-              No spans in this request{{ filter !== 'all' ? ` for ${filter}` : '' }}.
+              No spans in this request.
             </p>
 
             <template v-for="{ span, depth } in visibleSpans(req)" :key="span.id">

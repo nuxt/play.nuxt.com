@@ -2,7 +2,8 @@
 // from the live DOM every 500 ms (the playground runs its own Vue, so it cannot watch the
 // app's useHead), which follows client-side navigations and HMR. While the SEO popover is
 // open, the server's HTML for the same URL is fetched too, as a crawler that runs no
-// JavaScript gets it, so a tag the app only sets after hydration shows as such.
+// JavaScript gets it, so a tag the app only sets after hydration shows as such, and the
+// cards' images are loaded.
 // The preview is same-origin: its document is readable, and a fetch() made from its
 // window reaches the VM through the Service Worker, as the page's own requests do.
 
@@ -26,9 +27,9 @@ export const PREVIEW_HOST = 'localhost:3000'
 export function readHead(doc: Document): PreviewHead {
   const meta: Record<string, string> = {}
   for (const el of doc.querySelectorAll('meta[name], meta[property]')) {
-    const key = (el.getAttribute('property') || el.getAttribute('name'))!.toLowerCase()
+    const key = (el.getAttribute('property') || el.getAttribute('name'))?.trim().toLowerCase()
     const content = el.getAttribute('content')
-    if (content !== null && !(key in meta)) meta[key] = content.trim()
+    if (key && content !== null && !(key in meta)) meta[key] = content.trim()
   }
   const link = (rel: string) => doc.querySelector(`link[rel~="${rel}" i]`)?.getAttribute('href')?.trim() || undefined
   return {
@@ -63,7 +64,7 @@ export function checkHead(head: PreviewHead, extra: { ssr?: PreviewHead | null, 
   else if (!isAbsolute(image)) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: 'Relative: crawlers need an absolute URL, such as https://example.com/og.png' })
   else if (extra.imageFailed) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: 'The image did not load' })
   else if (extra.image && extra.image.width < 600) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: `${extra.image.width} × ${extra.image.height}: large cards want 1200 × 630` })
-  else checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'pass', hint: extra.image ? `${extra.image.width} × ${extra.image.height}` : 'Loading…' })
+  else checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'pass', hint: extra.image ? `${extra.image.width} × ${extra.image.height}` : '' })
 
   const card = meta['twitter:card']
   if (!card) checks.push({ key: 'twitter:card', label: 'twitter:card', state: 'missing', hint: image ? 'X shows a small card: summary_large_image shows the image wide' : 'X shows a small card' })
@@ -109,53 +110,94 @@ export function seoLevel(checks: SeoCheck[]): 'success' | 'warning' | 'error' {
 export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<boolean>) {
   const head = shallowRef<PreviewHead | null>(null)
   const ssr = shallowRef<PreviewHead | null>(null)
-  const image = shallowRef<PreviewImage | null>(null)
-  const icon = shallowRef<PreviewImage | null>(null)
-  const imageFailed = ref(false)
-  // Whether the preview's /favicon.ico answers with an image, checked once per page load.
+  // Whether the preview's /favicon.ico answers with an image, checked once per document.
   const favicon = ref<boolean>()
+  // Bumped on each new document: what was loaded for the one before is dropped.
+  const generation = ref(0)
+  // The images the cards show, by resolved URL, as blob URLs; null for one that failed.
+  const images = shallowRef<Record<string, PreviewImage | null>>({})
   let doc: Document | null = null
   let snapshot = ''
-  // Blob URLs by the image's URL, for the current page load.
-  let images = new Map<string, Promise<PreviewImage | null>>()
 
   const win = () => doc?.defaultView as (Window & typeof globalThis) | null | undefined
 
-  // The preview's own URLs, root paths and localhost:3000's, are fetched from its window,
-  // which the Service Worker sends into the VM. Another host's go through /api/proxy: this
-  // page is COEP: require-corp, which blocks an image that sends no CORP header.
-  function load(url: string) {
+  // A URL as the page means it: resolved against its own URL, so the same relative og:image
+  // on two pages is two images, and localhost:3000's as the preview's own.
+  function resolve(url: string | undefined) {
     const w = win()
-    if (!w) return Promise.resolve(null)
-    let promise = images.get(url)
-    if (!promise) {
-      promise = (async () => {
-        let at = new URL(url, w.location.href)
-        if (at.host === PREVIEW_HOST) at = new URL(at.pathname + at.search, w.location.href)
-        const response = at.origin === location.origin
-          ? await w.fetch(at.href)
-          : await fetch(`/api/proxy?url=${encodeURIComponent(at.href)}`)
-        if (!response.ok) return null
-        const src = URL.createObjectURL(await response.blob())
-        const img = new Image()
-        img.src = src
-        await img.decode()
-        return { src, width: img.naturalWidth, height: img.naturalHeight }
-      })().catch(() => null)
-      images.set(url, promise)
-    }
-    return promise
+    if (!url || !w) return undefined
+    try {
+      let at = new URL(url, w.location.href)
+      if (at.host === PREVIEW_HOST) at = new URL(at.pathname + at.search, w.location.href)
+      return at.href
+    } catch { return undefined }
   }
+  const urls = computed(() => {
+    void generation.value
+    const m = head.value?.meta ?? {}
+    return {
+      og: resolve(m['og:image'] ?? m['twitter:image']),
+      // X reads twitter:image first.
+      x: resolve(m['twitter:image'] ?? m['og:image']),
+      icon: resolve(head.value?.icon ?? (favicon.value ? '/favicon.ico' : undefined))
+    }
+  })
+
+  // The preview's own URLs are fetched from its window, which the Service Worker sends into
+  // the VM. Another host's go through /api/proxy: this page is COEP: require-corp, which
+  // blocks an image that sends no CORP header.
+  async function load(url: string): Promise<PreviewImage | null> {
+    const w = win()
+    if (!w) return null
+    let src: string | undefined
+    try {
+      const response = new URL(url).origin === location.origin
+        ? await w.fetch(url)
+        : await fetch(`/api/proxy?url=${encodeURIComponent(url)}`)
+      if (!response.ok) return null
+      src = URL.createObjectURL(await response.blob())
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      return { src, width: img.naturalWidth, height: img.naturalHeight }
+    } catch {
+      if (src) URL.revokeObjectURL(src)
+      return null
+    }
+  }
+  const revoke = (list: (PreviewImage | null)[]) => list.forEach(i => i && URL.revokeObjectURL(i.src))
+
+  // Images load only while the popover is open, so a page's metadata alone never sends a
+  // request through the proxy, and only the current ones are kept. A run that a newer one
+  // replaced while it loaded throws its results away.
+  let run = 0
+  watch([urls, open], async ([u, isOpen]) => {
+    const id = ++run
+    const wanted = isOpen ? [...new Set([u.og, u.x, u.icon].filter((url): url is string => !!url))] : []
+    const kept = Object.fromEntries(Object.entries(images.value).filter(([url]) => wanted.includes(url)))
+    revoke(Object.entries(images.value).filter(([url]) => !(url in kept)).map(([, i]) => i))
+    images.value = kept
+    const loaded = await Promise.all(wanted.filter(url => !(url in kept)).map(async url => [url, await load(url)] as const))
+    if (id !== run) return revoke(loaded.map(([, i]) => i))
+    if (loaded.length) images.value = { ...images.value, ...Object.fromEntries(loaded) }
+  })
+  const pick = (url: string | undefined) => (url && images.value[url]) || null
+  const image = computed(() => pick(urls.value.og))
+  const xImage = computed(() => pick(urls.value.x))
+  const icon = computed(() => pick(urls.value.icon))
+  const imageFailed = computed(() => !!urls.value.og && images.value[urls.value.og] === null)
 
   function read() {
     let current: Document | null = null
     try { current = iframe.value?.contentDocument ?? null } catch { /* a browser error page is cross-origin */ }
     if (current !== doc) {
       doc = current
-      for (const p of images.values()) void p.then(i => i && URL.revokeObjectURL(i.src))
-      images = new Map()
+      revoke(Object.values(images.value))
+      images.value = {}
+      generation.value++
+      // A new document is read again, and its server HTML fetched, even when its head is the same.
+      snapshot = ''
       favicon.value = undefined
-      ssr.value = null
       const w = win()
       w?.fetch('/favicon.ico', { method: 'HEAD' })
         .then((r) => { if (doc === current) favicon.value = r.ok && !!r.headers.get('content-type')?.startsWith('image/') })
@@ -170,31 +212,23 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
     if (open.value) fetchSsr()
   }
 
-  watch(() => head.value?.meta['og:image'] ?? head.value?.meta['twitter:image'], async (url) => {
-    image.value = null
-    imageFailed.value = false
-    if (!url) return
-    const loaded = await load(url)
-    if ((head.value?.meta['og:image'] ?? head.value?.meta['twitter:image']) !== url) return
-    image.value = loaded
-    imageFailed.value = !loaded
-  })
-  watch(() => head.value?.icon ?? (favicon.value ? '/favicon.ico' : undefined), async (url) => {
-    icon.value = url ? await load(url) : null
-  })
-
-  // The HTML the server sends for the page's URL, as a crawler gets it.
+  // The HTML the server sends for the page's URL, as a crawler gets it. Only the latest
+  // request counts, and only while the page is still at the URL it asked for.
   let ssrTimer: ReturnType<typeof setTimeout> | undefined
+  let ssrRun = 0
   function fetchSsr() {
     clearTimeout(ssrTimer)
+    const id = ++ssrRun
+    ssr.value = null
     ssrTimer = setTimeout(async () => {
       const w = win()
       if (!w) return
-      const from = doc
+      const url = w.location.href
       try {
-        const response = await w.fetch(w.location.href, { headers: { accept: 'text/html' }, cache: 'no-store' })
+        const response = await w.fetch(url, { headers: { accept: 'text/html' }, cache: 'no-store' })
+        if (!response.ok) return
         const html = await response.text()
-        if (doc === from) ssr.value = readHead(new DOMParser().parseFromString(html, 'text/html'))
+        if (id === ssrRun && win()?.location.href === url) ssr.value = readHead(new DOMParser().parseFromString(html, 'text/html'))
       } catch { /* the page navigated away */ }
     }, 300)
   }
@@ -209,7 +243,8 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
   onBeforeUnmount(() => {
     clearInterval(timer)
     clearTimeout(ssrTimer)
+    revoke(Object.values(images.value))
   })
 
-  return { head, ssr, checks, image, icon }
+  return { head, checks, image, xImage, icon }
 }

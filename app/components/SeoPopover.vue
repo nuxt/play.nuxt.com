@@ -7,7 +7,7 @@ import { PREVIEW_HOST, seoLevel, usePreviewSeo, type CheckState } from '../seo'
 const props = defineProps<{ iframe: HTMLIFrameElement | null, live: boolean, path: string }>()
 
 const open = ref(false)
-const { head, checks, image, icon } = usePreviewSeo(toRef(props, 'iframe'), open)
+const { head, checks, image, xImage, icon } = usePreviewSeo(toRef(props, 'iframe'), open)
 
 const level = computed(() => seoLevel(checks.value))
 const counts = computed(() => ({
@@ -28,9 +28,12 @@ const stateColor: Record<CheckState, string> = { pass: 'text-success', warn: 'te
 const card = computed(() => {
   const h = head.value
   const m = h?.meta ?? {}
-  const absolute = [m['og:url'], h?.canonical].find(u => u && /^https?:\/\//i.test(u))
-  const host = absolute ? new URL(absolute).host : PREVIEW_HOST
-  const path = absolute ? new URL(absolute).pathname : props.path.split(/[?#]/)[0]!
+  // The first of og:url and canonical that parses as an absolute URL.
+  const absolute = [m['og:url'], h?.canonical].map((u) => {
+    try { return u && /^https?:\/\//i.test(u) ? new URL(u) : undefined } catch { return undefined }
+  }).find(Boolean)
+  const host = absolute?.host ?? PREVIEW_HOST
+  const path = absolute?.pathname ?? props.path.split(/[?#]/)[0]!
   return {
     host,
     breadcrumb: [host, ...path.split('/').filter(Boolean)].join(' › '),
@@ -107,13 +110,13 @@ const platform = ref('google')
 
             <!-- X: summary_large_image shows the image wide with the title on it; summary a square thumbnail. -->
             <div v-else-if="platform === 'x'" data-testid="seo-card-x">
-              <div v-if="card.x.large && image" class="relative rounded-2xl overflow-hidden ring ring-default">
-                <img :src="image.src" alt="" class="w-full aspect-[1.91] object-cover">
+              <div v-if="card.x.large && xImage" class="relative rounded-2xl overflow-hidden ring ring-default">
+                <img :src="xImage.src" alt="" class="w-full aspect-[1.91] object-cover">
                 <span class="absolute start-3 bottom-3 max-w-[calc(100%-1.5rem)] truncate rounded px-1.5 py-0.5 text-xs text-white bg-black/75">{{ card.x.title || card.host }}</span>
               </div>
               <div v-else class="flex rounded-2xl overflow-hidden ring ring-default">
                 <div class="w-32 shrink-0 aspect-square bg-elevated grid place-items-center border-e border-default">
-                  <img v-if="image" :src="image.src" alt="" class="size-full object-cover">
+                  <img v-if="xImage" :src="xImage.src" alt="" class="size-full object-cover">
                   <UIcon v-else name="i-lucide-file-text" class="size-7 text-dimmed" />
                 </div>
                 <div class="min-w-0 px-3 py-2 flex flex-col justify-center gap-0.5 text-sm">
@@ -122,7 +125,7 @@ const platform = ref('google')
                   <p class="text-muted line-clamp-2">{{ card.x.description }}</p>
                 </div>
               </div>
-              <p v-if="card.x.large && image" class="mt-1 text-xs text-muted">From {{ card.host }}</p>
+              <p v-if="card.x.large && xImage" class="mt-1 text-xs text-muted">From {{ card.host }}</p>
             </div>
 
             <!-- Facebook and LinkedIn: the image, then the domain, the title and the description. -->

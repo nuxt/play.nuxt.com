@@ -215,7 +215,8 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
     }
     // The loading screen and a document still parsing are not the app's page yet.
     const next = doc && doc.readyState !== 'loading' ? readHead(doc) : null
-    const json = JSON.stringify(next) + (doc?.defaultView?.location.href ?? '')
+    // With the URL and the base the image URLs resolve against, so a change to either alone resolves them again.
+    const json = JSON.stringify(next) + (doc?.defaultView?.location.href ?? '') + (doc?.baseURI ?? '')
     if (json === snapshot) return
     snapshot = json
     head.value = next

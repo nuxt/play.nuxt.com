@@ -397,7 +397,7 @@ function onTerminalResizeKey(e: KeyboardEvent) {
              color-scheme: dark differs from the iframe's light, so the browser paints it an
              opaque dark canvas. -->
         <div class="relative flex-1 min-h-0">
-          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]" />
+          <iframe ref="iframe" :src="previewUrl ?? undefined" title="Preview" referrerpolicy="no-referrer" class="absolute inset-0 size-full border-0 bg-white [color-scheme:light]" />
           <!-- Stays up on error too, so the failed step shows where the start stopped. -->
           <div v-if="!previewLoaded" class="absolute inset-0 overflow-auto grid place-items-center bg-default p-6">
             <ol class="w-full max-w-sm flex flex-col gap-4" data-testid="loading-steps">

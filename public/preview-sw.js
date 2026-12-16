@@ -1,5 +1,5 @@
 // The playground's Service Worker: the SDK's (/sw.js, copied from @vivari/core),
-// with four changes.
+// with five changes.
 //
 // A page in a preview that navigates a frame to a root path, such as Nuxt DevTools'
 // panel at /__devtools/, or the preview frame reloading itself at the bare path its
@@ -32,6 +32,12 @@
 // the portfolio template's hero images, takes 660 MB. A few of those crashed the tab
 // or failed. A source over MAX_PIXELS is answered as it is, sized by the page's CSS,
 // and so is one IPX fails on.
+//
+// And history traversal inside the preview iframe. An iframe shares the top-level tab's
+// joint session history, so router.back() / history.back() / history.go(delta) called in
+// the preview would navigate the outer playground once it steps past the iframe's own
+// entries. Every HTML document navigated inside the preview iframe gets a small shim
+// that bounds history.go/back/forward and history.length to the iframe's own entries.
 const PROBE_PATH = '/__coep-credentialless'
 const CONFIG_CACHE = 'play-config'
 const CREDENTIALLESS_KEY = 'https://play.config/coep-credentialless'
@@ -77,12 +83,14 @@ self.addEventListener = (type, listener, options) => addListener(type, type !== 
         }))
       }
       const tab = request.mode === 'navigate' && request.destination === 'document'
+      const frame = request.mode === 'navigate' && (request.destination === 'iframe' || request.destination === 'frame')
       const preview = url.pathname.includes('/preview/')
       if (tab || preview) {
         const respondWith = event.respondWith.bind(event)
         Object.defineProperty(event, 'respondWith', {
           value: response => respondWith(Promise.resolve(response)
             .then(r => tab ? stopped(r).then(r => withColorModeSync(r, request)) : r)
+            .then(r => frame && preview ? withIsolatedHistory(r) : r)
             .then(r => preview ? embedder(r) : r))
         })
       }
@@ -105,6 +113,80 @@ self.addEventListener('message', (event) => {
   event.waitUntil(fromTab ? forwardOutboundFrame(message, source.id) : broadcastInboundFrame(message, source?.id))
 })
 const COLOR_MODE = 'playground-color-mode'
+
+// Bounds history.back(), history.forward(), history.go() and history.length inside a
+// preview iframe to the iframe's own entries so they never navigate the outer playground.
+async function withIsolatedHistory(response) {
+  if ((response.status >= 300 && response.status < 400) || !response.headers.get('Content-Type')?.includes('text/html')) return response
+  const html = await response.text()
+  const script = `<script>(${isolateHistory})()</script>`
+  const headers = new Headers(response.headers)
+  headers.delete('Content-Length')
+  return new Response(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : script + html, { status: response.status, statusText: response.statusText, headers })
+}
+
+function isolateHistory() {
+  let frame
+  try { frame = window.frameElement } catch { return }
+  if (!frame) return
+  const nav = window.navigation
+  const origGo = History.prototype.go
+  if (nav && typeof nav.entries === 'function' && typeof nav.traverseTo === 'function') {
+    const go = function (delta) {
+      const d = delta === undefined ? 0 : Math.trunc(Number(delta))
+      if (!d) return origGo.call(this, 0)
+      const entries = nav.entries()
+      const current = nav.currentEntry
+      if (!current) return
+      const target = current.index + d
+      if (target < 0 || target >= entries.length) return
+      const result = nav.traverseTo(entries[target].key)
+      result.committed.catch(() => {})
+      result.finished.catch(() => {})
+    }
+    History.prototype.go = go
+    History.prototype.back = function () { go.call(this, -1) }
+    History.prototype.forward = function () { go.call(this, 1) }
+    Object.defineProperty(History.prototype, 'length', {
+      configurable: true,
+      get() { return nav.entries().length }
+    })
+    return
+  }
+  // Fallback where the Navigation API is absent: track this frame's own entry depth on
+  // the persistent iframe element across same- and cross-document navigations.
+  const KEY = '__playHistory'
+  const navType = performance.getEntriesByType?.('navigation')?.[0]?.type
+  let state = frame[KEY]
+  if (!state) {
+    state = frame[KEY] = { index: 0, length: 1 }
+  } else if (navType === 'navigate') {
+    state.index++
+    state.length = state.index + 1
+  }
+  const origPush = History.prototype.pushState
+  History.prototype.pushState = function (...args) {
+    const res = origPush.apply(this, args)
+    state.index++
+    state.length = state.index + 1
+    return res
+  }
+  const go = function (delta) {
+    const d = delta === undefined ? 0 : Math.trunc(Number(delta))
+    if (!d) return origGo.call(this, 0)
+    const target = state.index + d
+    if (target < 0 || target >= state.length) return
+    state.index = target
+    return origGo.call(this, d)
+  }
+  History.prototype.go = go
+  History.prototype.back = function () { go.call(this, -1) }
+  History.prototype.forward = function () { go.call(this, 1) }
+  Object.defineProperty(History.prototype, 'length', {
+    configurable: true,
+    get() { return state.length }
+  })
+}
 
 // The page also marks its tab as a preview's, for the playground's boot guard in
 // nuxt.config.ts: the app's router rewrites the tab's URL to the bare path, so a

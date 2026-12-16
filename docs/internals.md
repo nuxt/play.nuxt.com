@@ -16,7 +16,7 @@ These notes are for maintainers. They cover how each part of the playground work
   picked, shrinks the shared memory rolldown's binding asks for (1 GiB growing to
   4 GiB, of which iOS Safari fits two per tab) to 250 MiB growing to 1 GiB, and packs it with the op `vivari.restore()` reads into
   `nuxt-<starter>.vvsnap`, pruned of type declarations, source maps and package docs
-  (v4: 33.2 MB, 7,306 files; v5: 17.4 MB, 2,606 files, as Nuxt 5 depends on far less). pnpm runs with the store and cache the terminal's pnpm
+  (v4: 33.2 MB, 7,306 files; v5: 24.3 MB, 2,800 files, as Nuxt 5 depends on far less). pnpm runs with the store and cache the terminal's pnpm
   uses, inside `node_modules`, and the snapshot keeps the store's index and the
   lockfile's supply-chain verdict from them, so `pnpm add` in the browser only adds
   the new package. The store's files are hard links to `node_modules/.pnpm`, which

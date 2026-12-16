@@ -1,4 +1,4 @@
-import { FORGES, importPath, importWebUrl, parseImportUrl, type ForgeName, type ImportSource } from './imports'
+import { FORGES, importPath, importWebUrl, parseImport, parseImportUrl, type ForgeName, type ImportSource } from './imports'
 
 // Templates from nuxt.com/templates that have a public repository the playground can
 // import (GET /api/templates). Paid templates without a public repository, archived
@@ -58,27 +58,46 @@ const SOURCE_PREFIXES: Record<string, ForgeName> = {
 
 /**
  * Resolves a nuxt.com template entry's `source` (e.g. `gh:nuxt-content/docus/.starters/default`)
- * or `repo` (e.g. `nuxt-ui-templates/dashboard`, with optional `branch`) into an ImportSource.
+ * or `repo` (e.g. `nuxt-ui-templates/dashboard`, with optional `branch`) into an ImportSource,
+ * verifying it round-trips cleanly through `importPath` and `parseImport`.
  */
 export function templateImportSource(entry: { repo?: string, source?: string, branch?: string }): ImportSource | undefined {
+  let candidate: ImportSource | undefined
   if (entry.source) {
     const match = entry.source.match(/^([a-z]+):([^#]+?)(?:#(.+))?$/)
     const forge = match && SOURCE_PREFIXES[match[1]!]
     if (forge && match[2]) {
       const [owner, name, ...rest] = match[2].split('/').filter(Boolean)
       if (owner && name) {
-        return { forge, owner, name, dir: rest.join('/'), ref: match[3] || entry.branch || undefined }
+        candidate = { forge, owner, name, dir: rest.join('/'), ref: match[3] || entry.branch || undefined }
       }
     }
   }
-  if (!entry.repo) return undefined
-  if (entry.repo.includes('://')) {
-    const parsed = parseImportUrl(entry.repo)
-    return parsed ? { ...parsed, ref: parsed.ref ?? (entry.branch || undefined) } : undefined
+  if (!candidate && entry.repo) {
+    if (entry.repo.includes('://')) {
+      const parsed = parseImportUrl(entry.repo)
+      candidate = parsed ? { ...parsed, ref: parsed.ref ?? (entry.branch || undefined) } : undefined
+    } else {
+      const [owner, name, ...rest] = entry.repo.split('/').filter(Boolean)
+      if (owner && name) {
+        candidate = { forge: 'github', owner, name, dir: rest.join('/'), ref: entry.branch || undefined }
+      }
+    }
   }
-  const [owner, name, ...rest] = entry.repo.split('/').filter(Boolean)
-  if (!owner || !name) return undefined
-  return { forge: 'github', owner, name, dir: rest.join('/'), ref: entry.branch || undefined }
+  if (!candidate) return undefined
+  const [pathname, search] = importPath(candidate).split('?')
+  const roundTrip = parseImport(pathname!, search ? new URLSearchParams(search).get('ref') : undefined)
+  if (
+    !roundTrip
+    || roundTrip.forge !== candidate.forge
+    || roundTrip.owner !== candidate.owner
+    || roundTrip.name !== candidate.name
+    || roundTrip.dir !== candidate.dir
+    || roundTrip.ref !== candidate.ref
+  ) {
+    return undefined
+  }
+  return candidate
 }
 
 export function templateRepoUrl(source: ImportSource): string {

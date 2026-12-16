@@ -1,5 +1,5 @@
 import { importPath } from '#shared/imports'
-import { templateImportSource, type NuxtTemplate, type TemplatesResponse } from '#shared/templates'
+import { templateImportSource, templateRepoUrl, type NuxtTemplate, type TemplatesResponse } from '#shared/templates'
 
 // The open-source templates from nuxt.com/templates, normalized for the playground's
 // template picker. nuxt.com serves its template entries through its content list API
@@ -88,6 +88,7 @@ export default defineEventHandler(async (event): Promise<TemplatesResponse> => {
       category: starter ? 'starter' : (entry.category ?? 'app'),
       importPath: importPath(source),
       repo: `${source.owner}/${source.name}`,
+      repoUrl: templateRepoUrl(source),
       branch: source.ref,
       dir: source.dir || undefined,
       image: starter ? undefined : `https://nuxt.com/assets/templates/${encodeURIComponent(slug)}.webp`,

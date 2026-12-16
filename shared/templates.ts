@@ -1,4 +1,4 @@
-import { importPath, parseImportUrl, type ForgeName, type ImportSource } from './imports'
+import { FORGES, importPath, importWebUrl, parseImportUrl, type ForgeName, type ImportSource } from './imports'
 
 // Templates from nuxt.com/templates that have a public repository the playground can
 // import (GET /api/templates). Paid templates without a public repository, archived
@@ -26,6 +26,8 @@ export interface NuxtTemplate {
   importPath: string
   /** Repository slug shown on the card, such as nuxt-ui-templates/dashboard. */
   repo: string
+  /** Web URL to the repository (or its branch/directory) on its forge. */
+  repoUrl: string
   branch?: string
   dir?: string
   /** Preview screenshot on nuxt.com (16:9 webp); absent for starters. */
@@ -77,6 +79,11 @@ export function templateImportSource(entry: { repo?: string, source?: string, br
   const [owner, name, ...rest] = entry.repo.split('/').filter(Boolean)
   if (!owner || !name) return undefined
   return { forge: 'github', owner, name, dir: rest.join('/'), ref: entry.branch || undefined }
+}
+
+export function templateRepoUrl(source: ImportSource): string {
+  if (!source.ref && !source.dir) return `https://${FORGES[source.forge].host}/${source.owner}/${source.name}`
+  return importWebUrl(source, source.ref ?? 'HEAD')
 }
 
 export function templateImportPath(entry: { repo?: string, source?: string, branch?: string }): string | undefined {

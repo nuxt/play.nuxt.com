@@ -78,21 +78,24 @@ watch(open, (shown) => {
 
 async function pick(template: NuxtTemplate) {
   if (importing.value) return
-  check = new AbortController()
+  const controller = new AbortController()
+  check = controller
   importing.value = template.slug
   failure.value = ''
   try {
     // The same request the import's page makes, so its answer comes from the cache there.
-    const r = await fetch(`/api/import${template.importPath}`, { signal: check.signal })
+    const r = await fetch(`/api/import${template.importPath}`, { signal: controller.signal })
+    if (controller.signal.aborted || check !== controller) return
     if (!r.ok) {
       const body = await r.json().catch(() => null)
+      if (controller.signal.aborted || check !== controller) return
       failure.value = body?.message ?? `The server answered HTTP ${r.status}`
       importing.value = null
       return
     }
     await props.leave(template.importPath)
   } catch (e) {
-    if ((e as Error).name === 'AbortError') return
+    if (controller.signal.aborted || check !== controller || (e as Error).name === 'AbortError') return
     failure.value = `Could not import ${template.name}: ${(e as Error).message}`
     importing.value = null
   }
@@ -218,16 +221,22 @@ async function pick(template: NuxtTemplate) {
               </p>
 
               <div class="mt-auto pt-2 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0 text-xs text-dimmed">
+                <a
+                  :href="template.repoUrl"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center gap-2 min-w-0 text-xs text-dimmed hover:text-highlighted transition-colors"
+                  :title="`${template.repo}${template.dir ? `/${template.dir}` : ''}${template.branch ? `@${template.branch}` : ''}`"
+                >
                   <span class="inline-flex items-center gap-1 min-w-0 font-mono">
                     <UIcon name="i-simple-icons-github" class="size-3 shrink-0" />
-                    <span class="truncate" :title="`${template.repo}${template.dir ? `/${template.dir}` : ''}${template.branch ? `@${template.branch}` : ''}`">{{ template.repo }}</span>
+                    <span class="truncate">{{ template.repo }}</span>
                   </span>
                   <span v-if="template.stars" class="inline-flex items-center gap-0.5 shrink-0 tabular-nums">
                     <UIcon name="i-lucide-star" class="size-3" />
                     {{ formatStars(template.stars) }}
                   </span>
-                </div>
+                </a>
 
                 <div class="flex items-center gap-1 shrink-0">
                   <UTooltip :text="`View ${template.name} on nuxt.com`">

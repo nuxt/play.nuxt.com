@@ -139,6 +139,11 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       return at.href
     } catch { return undefined }
   }
+  // A browser looks for the implicit favicon at the document's own origin, whatever its <base>.
+  const implicitIcon = () => {
+    const w = win()
+    return w ? new URL('/favicon.ico', w.location.href).href : undefined
+  }
   const urls = computed(() => {
     void generation.value
     const m = head.value?.meta ?? {}
@@ -146,7 +151,7 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       og: resolve(m['og:image'] ?? m['twitter:image']),
       // X reads twitter:image first.
       x: resolve(m['twitter:image'] ?? m['og:image']),
-      icon: resolve(head.value?.icon ?? (favicon.value ? '/favicon.ico' : undefined))
+      icon: head.value?.icon ? resolve(head.value.icon) : favicon.value ? implicitIcon() : undefined
     }
   })
 
@@ -175,21 +180,26 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
   const revoke = (list: (PreviewImage | null)[]) => list.forEach(i => i && URL.revokeObjectURL(i.src))
 
   // Images load only while the popover is open, so a page's metadata alone never sends a
-  // request through the proxy, and only the current ones are kept. A run that a newer one
-  // replaced while it loaded throws its results away.
-  let run = 0
-  watch([urls, open], async ([u, isOpen]) => {
-    const id = ++run
-    const wanted = isOpen ? [...new Set([u.og, u.x, u.icon].filter((url): url is string => !!url))] : []
-    const kept = Object.fromEntries(Object.entries(images.value).filter(([url]) => wanted.includes(url)))
-    revoke(Object.entries(images.value).filter(([url]) => !(url in kept)).map(([, i]) => i))
-    images.value = kept
-    // Each image shows as soon as it has loaded, without waiting for the others.
-    await Promise.all(wanted.filter(url => !(url in kept)).map(async (url) => {
-      const loaded = await load(url)
-      if (id !== run) return revoke([loaded])
-      images.value = { ...images.value, [url]: loaded }
-    }))
+  // request through the proxy, and only the current ones are kept. Each URL loads once per
+  // document, whatever else in the head changes meanwhile, and shows as soon as it has
+  // loaded; one no longer wanted when it arrives, or loaded for an earlier document, is freed.
+  let wanted: string[] = []
+  const pending = new Map<string, Promise<void>>()
+  watch(() => [open.value, generation.value, urls.value.og, urls.value.x, urls.value.icon].join('\n'), () => {
+    const u = urls.value
+    wanted = open.value ? [...new Set([u.og, u.x, u.icon].filter((url): url is string => !!url))] : []
+    revoke(Object.entries(images.value).filter(([url]) => !wanted.includes(url)).map(([, i]) => i))
+    images.value = Object.fromEntries(Object.entries(images.value).filter(([url]) => wanted.includes(url)))
+    const gen = generation.value
+    for (const url of wanted) {
+      if (url in images.value || pending.has(url)) continue
+      const loading: Promise<void> = load(url).then((loaded) => {
+        if (pending.get(url) === loading) pending.delete(url)
+        if (gen === generation.value && wanted.includes(url)) images.value = { ...images.value, [url]: loaded }
+        else revoke([loaded])
+      })
+      pending.set(url, loading)
+    }
   })
   const pick = (url: string | undefined) => (url && images.value[url]) || null
   const image = computed(() => pick(urls.value.og))
@@ -204,12 +214,13 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       doc = current
       revoke(Object.values(images.value))
       images.value = {}
+      pending.clear()
       generation.value++
       // A new document is read again, and its server HTML fetched, even when its head is the same.
       snapshot = ''
       favicon.value = undefined
       const w = win()
-      w?.fetch('/favicon.ico', { method: 'HEAD' })
+      if (w) w.fetch(implicitIcon()!, { method: 'HEAD' })
         .then((r) => { if (doc === current) favicon.value = r.ok && !!r.headers.get('content-type')?.startsWith('image/') })
         .catch(() => { if (doc === current) favicon.value = false })
     }

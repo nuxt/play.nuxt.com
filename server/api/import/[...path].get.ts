@@ -20,9 +20,20 @@ import { STARTERS, starterFor, starterNamed } from '#shared/starters'
 // an hour for every visitor of this deployment together: NUXT_GITHUB_TOKEN raises it to 5,000.
 
 // What a playground project is not made of: what an install or a build writes, and
-// lockfiles, which pin another install's versions (the starter's lockfile stays).
+// lockfiles or package-manager config that pin another install's versions or
+// node_modules layout (the starter's lockfile and pre-installed node_modules stay).
 const SKIP_DIRS = new Set(['node_modules', '.nuxt', '.output', '.data', '.git', '.vercel', '.netlify', '.turbo', '.cache'])
-const SKIP_FILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb', '.DS_Store'])
+const SKIP_FILES = new Map<string, string>([
+  ['pnpm-lock.yaml', 'lockfile'],
+  ['package-lock.json', 'lockfile'],
+  ['npm-shrinkwrap.json', 'lockfile'],
+  ['yarn.lock', 'lockfile'],
+  ['bun.lock', 'lockfile'],
+  ['bun.lockb', 'lockfile'],
+  ['pnpm-workspace.yaml', 'package manager config'],
+  ['.npmrc', 'package manager config'],
+  ['.DS_Store', 'OS metadata']
+])
 // The answer is streamed, which Vercel's 4.5 MB cap on a function's response leaves
 // alone, and stays under the 20 MB its CDN caches of a streamed one. MAX_TOTAL is the
 // answer's own size, binary files a third larger as base64, so the page holds about
@@ -117,8 +128,9 @@ export default defineEventHandler(async (event): Promise<ReadableStream<Uint8Arr
     const wanted = entries.filter(({ path, size }) => {
       const segments = path.split('/')
       if (segments.some(s => SKIP_DIRS.has(s))) return false
-      if (SKIP_FILES.has(segments.at(-1)!)) {
-        skipped.push({ path, reason: 'lockfile' })
+      const skipReason = SKIP_FILES.get(segments.at(-1)!)
+      if (skipReason) {
+        skipped.push({ path, reason: skipReason })
         return false
       }
       if (size !== undefined && size > MAX_FILE) {

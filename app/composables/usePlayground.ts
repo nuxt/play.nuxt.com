@@ -459,6 +459,9 @@ export function usePlayground() {
         `nitro.plugins[]=${TRACE_PLUGIN_PATH}`
       ].join('\n') + '\n')
       // Tail completed request traces out of the VM onto the page, like WATCHER.
+      // Only record traces that start once the server has answered its first readiness
+      // check (`server-ready`), skipping cold-start probes and loading-screen polls.
+      let serverReadyAt = 0
       void vivari.spawn('node', ['-e', TRACE_TAILER]).then(async (tailer) => {
         let rest = ''
         for await (const chunk of tailer.stdout) {
@@ -468,6 +471,7 @@ export function usePlayground() {
             if (!line) continue
             try {
               const trace = JSON.parse(line) as TraceRequest
+              if (!serverReadyAt || trace.timestamp < serverReadyAt) continue
               traceBuffer.push(trace)
               if (traceBuffer.length > 60) traceBuffer.shift()
               for (const listener of traceListeners) listener(trace)
@@ -606,6 +610,7 @@ export function usePlayground() {
       // The server has answered a request: from here the app itself is on its way.
       vivari.on('server-ready', (port) => {
         if (port !== PORT || timings.serverReady) return
+        serverReadyAt = Date.now()
         mark('serverReady')
         phase.value = 'rendering'
         watchPreview(iframe)

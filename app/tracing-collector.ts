@@ -58,6 +58,27 @@ function isSkippedPath(pathname) {
   if (pathname.startsWith('/api/') || pathname.startsWith('/_functions/')) return false
   return ASSET_EXT_RE.test(pathname)
 }
+function extractHeaders(req, ev) {
+  return req?.headers || ev?.req?.headers || ev?.node?.req?.headers || null
+}
+function hasHeader(headers, name) {
+  if (!headers) return false
+  if (typeof headers.has === 'function') return headers.has(name)
+  return headers[name] !== undefined || headers[name.toLowerCase()] !== undefined
+}
+// Vivari's readiness probe (waitServing) sends synthetic headerless GET / requests
+// before the preview opens. Skip them so tracing starts on the first real request.
+function isStartupProbe(method, rawPath, req, ev) {
+  if (String(method || 'GET').toUpperCase() !== 'GET') return false
+  if (safePath(rawPath) !== '/') return false
+  const headers = extractHeaders(req, ev)
+  if (!headers) return false
+  return !hasHeader(headers, 'accept')
+    && !hasHeader(headers, 'user-agent')
+    && !hasHeader(headers, 'x-forwarded-prefix')
+    && !hasHeader(headers, 'referer')
+    && !hasHeader(headers, 'sec-fetch-mode')
+}
 const CHANNELS = [
   ['srvx.request', 'server'],
   ['nuxt.request', 'request'],
@@ -253,10 +274,10 @@ export default function playTracingPlugin(nitroApp) {
           fs.appendFileSync(TRACE_FILE, JSON.stringify(record) + '\\n')
         } catch {}
       },
-      createTrace(method, rawPath, owner) {
+      createTrace(method, rawPath, owner, req, ev) {
         const path = safePath(rawPath)
         const pathname = path.split('?')[0]
-        const skipped = isSkippedPath(pathname)
+        const skipped = isSkippedPath(pathname) || isStartupProbe(method, path, req, ev)
         return {
           id: state.runId + '-req-' + (++state.seq),
           owner,
@@ -354,7 +375,7 @@ export default function playTracingPlugin(nitroApp) {
       const method = req?.method || ev?.req?.method || ev?.node?.req?.method || ev?.method || 'GET'
       const rawUrl = req?.url
         || (ev?.url?.pathname ? ev.url.pathname + (ev.url.search || '') : (ev?.path || ev?.node?.req?.url || '/'))
-      const trace = state.createTrace(method, rawUrl, channel)
+      const trace = state.createTrace(method, rawUrl, channel, req, ev)
       state.bindEvent(req, trace)
       state.bindEvent(ev, trace)
       return trace
@@ -392,11 +413,14 @@ export default function playTracingPlugin(nitroApp) {
           startedHere = true
         }
 
-        if (!trace || trace.skipped) return
+        if (!trace) return
         if (message.request) state.bindEvent(message.request, trace)
         if (message.event) state.bindEvent(message.event, trace)
+        if (channel === 'nuxt.render' && message.ssrContext && typeof message.ssrContext === 'object') {
+          state.eventTraces.set(message.ssrContext, trace)
+        }
+        if (trace.skipped) return
         if (channel === 'nuxt.render') {
-          if (message.ssrContext && typeof message.ssrContext === 'object') state.eventTraces.set(message.ssrContext, trace)
           if (!state.activeRenders.includes(trace)) state.activeRenders.push(trace)
         } else if (channel === 'nuxt.functions.call' && message.id) {
           let list = state.activeFnCalls.get(message.id)
@@ -485,7 +509,7 @@ export default function playTracingPlugin(nitroApp) {
       const rawUrl = event?.url?.pathname
         ? event.url.pathname + (event.url.search || '')
         : (event?.path || event?.node?.req?.url || '/')
-      const trace = state.createTrace(method, rawUrl, 'hook')
+      const trace = state.createTrace(method, rawUrl, 'hook', null, event)
       state.bindEvent(event, trace)
     })
 

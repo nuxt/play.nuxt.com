@@ -17,7 +17,7 @@ curl -X POST https://play.nuxt.com/api/share \
 The body:
 
 - `files` (required): the files that differ from the starter. Keys are paths inside the project, such as `app/app.vue`, `app/pages/index.vue` or `server/api/hello.ts`, without a leading slash; values are the file's full text, or `null` to delete a starter file. The starter has `app/app.vue` (which renders `<NuxtWelcome />`), `nuxt.config.ts`, `package.json`, `tsconfig.json` and `public/`. To add packages or modules, send the whole `package.json` with them in `dependencies`, and `nuxt.config.ts` with them in `modules`; they install when the link opens.
-- `nuxt` (optional): `5` for the Nuxt 5 nightly starter. Without it, the link runs Nuxt 4.
+- `nuxt` (optional): `5` for the Nuxt 5 alpha starter. Without it, the link runs Nuxt 4.
 - `repo` (optional): start from a directory of a public GitHub, GitLab, Codeberg or Bitbucket repository instead of the starter, by its web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. `files` are then what differs from it, and can be left out.
 - `ref` (optional): a branch, tag or commit of `repo`.
 - `open` (optional): the files the editor opens as tabs, such as `["nuxt.config.ts", "app/app.vue"]`; the first is the one shown. Without it, the editor opens the files you sent that differ from the starter, in path order with the first shown, or `app/app.vue` when none do. Name the file that shows the bug first.

@@ -63,7 +63,7 @@ rm -rf public/vendor && mkdir -p public/vendor/sqlite
 cp .vivari/packages/studio/public/vendor/npm-pack.bin .vivari/packages/studio/public/vendor/pnpm-pack.bin public/vendor/
 cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 
-# One snapshot per starter in starters/ (v4, the default, and v5 on nuxt-nightly),
+# One snapshot per starter in starters/ (v4, the default, and v5 on Nuxt 5's alphas),
 # each reused while what it is built from stays the same: that starter's files (all
 # of them, as the script reads them), the script, and the .vivari commit above,
 # whose harness, runtime and vendored pnpm are what build it (the browser's
@@ -71,10 +71,11 @@ cp .vivari/packages/runtime/vendor/sqlite/sqlite3.wasm public/vendor/sqlite/
 # deploy to deploy, and so does its ETag, so a returning visitor revalidates (304)
 # instead of downloading it again. The starters have no lockfile, so a reused
 # snapshot also keeps the dependency versions it resolved; REBUILD_SNAPSHOT=1 builds
-# fresh ones. v5's key also holds the day: nuxt-nightly publishes several times a day,
-# and the first deploy of each day picks up the latest (pnpm's minimumReleaseAge
-# keeps it to one at least 24 hours old). Each starter has its own cache entry, so a
-# new day rebuilds only v5.
+# fresh ones. v5's key also holds the newest Nuxt 5 release at least 24 hours old,
+# the one pnpm's minimumReleaseAge resolves `^5.0.0-alpha.0` to (a younger one only
+# while none is that old), so the first deploy a day after a new alpha (or beta, rc,
+# 5.0.0) picks it up. Each starter has its own cache entry, so a new release
+# rebuilds only v5.
 # A cache hit skips build-starter-snapshot.mjs entirely: every file it writes must be
 # listed in snap_outputs, or a cached deploy ships without it.
 # The types pack also copies in TypeScript's lib files and Vue's template helper types.
@@ -82,7 +83,9 @@ pack_inputs=$(cat node_modules/typescript/package.json node_modules/@vue/languag
 for starter in v4 v5; do
   snap_outputs="public/snapshots/nuxt-$starter.vvsnap public/snapshots/nuxt-$starter.json public/types/nuxt-$starter.json"
   fresh=""
-  [ "$starter" = v5 ] && fresh=$(date -u +%F)
+  [ "$starter" = v5 ] && fresh=$(npm view nuxt time --json | node -e '
+    const time = JSON.parse(require("fs").readFileSync(0, "utf8")), mature = Date.now() - 864e5
+    console.log(Object.keys(time).filter(v => v.startsWith("5.") && Date.parse(time[v]) < mature).pop() ?? "")')
   key=$( (find "starters/$starter" -type f | LC_ALL=C sort | xargs sha256sum; sha256sum scripts/build-starter-snapshot.mjs patches/vivari-writefile-fd.patch; echo "$sha $snap_outputs $pack_inputs $fresh") | sha256sum | cut -c1-16)
   snap_cache="node_modules/.cache/starter-snapshot/$starter/$key"
   if [ "${REBUILD_SNAPSHOT:-}" != 1 ] && [ -f "$snap_cache/done" ]; then

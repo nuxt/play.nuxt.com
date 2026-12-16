@@ -6,8 +6,9 @@ These notes are for maintainers. They cover how each part of the playground work
 
 - `starters/`: Nuxt's official minimal starters, each with one change:
   `devtools: { enabled: false }` (DevTools cost ~1.5 s per cold start; users can turn it back on).
-  `v4` (`gh:nuxt/starter#v4`) is the default; `v5` (`gh:nuxt/starter#v5-nightly`) runs Nuxt 5
-  nightly (`"nuxt": "npm:nuxt-nightly@5x"`) and opens at `?nuxt=5`. A URL without `?nuxt=`,
+  `v4` (`gh:nuxt/starter#v4`) is the default; `v5` (`gh:nuxt/starter#v5-nightly` moved from
+  `nuxt-nightly@5x` to the published alphas, `"nuxt": "^5.0.0-alpha.0"`, with `nitro` v3)
+  opens at `?nuxt=5`. A URL without `?nuxt=`,
   such as every share link made before there were two, opens on v4. `shared/starters.ts`
   lists them for the page and `POST /api/share`.
 - `scripts/build-starter-snapshot.mjs`: installs a starter (`STARTER=v4`, the default, or `v5`) with pnpm inside
@@ -15,7 +16,7 @@ These notes are for maintainers. They cover how each part of the playground work
   picked, shrinks the shared memory rolldown's binding asks for (1 GiB growing to
   4 GiB, of which iOS Safari fits two per tab) to 250 MiB growing to 1 GiB, and packs it with the op `vivari.restore()` reads into
   `nuxt-<starter>.vvsnap`, pruned of type declarations, source maps and package docs
-  (v4: 33.2 MB, 7,306 files; v5: 17.4 MB, 2,606 files, as Nuxt 5 depends on far less). pnpm runs with the store and cache the terminal's pnpm
+  (v4: 33.2 MB, 7,306 files; v5: 24.3 MB, 2,800 files, as Nuxt 5 depends on far less). pnpm runs with the store and cache the terminal's pnpm
   uses, inside `node_modules`, and the snapshot keeps the store's index and the
   lockfile's supply-chain verdict from them, so `pnpm add` in the browser only adds
   the new package. The store's files are hard links to `node_modules/.pnpm`, which
@@ -56,7 +57,7 @@ These notes are for maintainers. They cover how each part of the playground work
   (`active` only when it is not the first tab),
   read and written by `shared/links.ts`. A link without `open` opens the files it adds or
   changes, the first in path order shown, or `app/app.vue`). The
-  menu by the title switches between Nuxt 4 and Nuxt 5 nightly, with each one's exact
+  menu by the title switches between Nuxt 4 and Nuxt 5 alpha, with each one's exact
   version. A project that differs from its starter asks first: **Bring my changes**
   loads the other starter with them, as a share link (`package.json` takes the other
   starter's `nuxt`, `vue` and every field the visitor left as it was, and keeps what
@@ -116,7 +117,7 @@ These notes are for maintainers. They cover how each part of the playground work
   streamed answer up to 20 MB. It also refuses
   a private or missing repository, ref or directory, and a directory with neither
   `nuxt.config` nor a `nuxt` dependency, each with a message that says so. The starter
-  is v5 when the project's `nuxt` is 5 or its nightly (the page loads again at `?nuxt=5`),
+  is v5 when the project's `nuxt` is any 5, such as `^5`, an alpha or a nightly (the page loads again at `?nuxt=5`),
   v4 otherwise, and `nuxt`, `vue` and `vue-router` run at the starter's versions:
   `node_modules` is the starter's, and the import's `package.json` installs on load like
   a share link's. Dependencies on the repository's workspace (`workspace:`, `link:`) go,
@@ -222,7 +223,7 @@ These notes are for maintainers. They cover how each part of the playground work
   an invoked completion, as VS Code does, not as the trigger character before the cursor:
   after `@click="` that was a `"` trigger, which Volar answers with nothing.
 
-Query parameters: `?nuxt=5` runs the Nuxt 5 nightly starter, `?snap=full` (or any
+Query parameters: `?nuxt=5` runs the Nuxt 5 alpha starter, `?snap=full` (or any
 `nuxt-<starter>-<name>.vvsnap`) picks another snapshot of it, `?compress=1` turns Vivari's whole-file VFS compression back on (off by
 default: it makes the restore 12x slower in exchange for memory), `?nocache`
 fetches the snapshot without the HTTP cache (a first visit), `?lsp=0` leaves out
@@ -295,9 +296,9 @@ Vercel's build cache keeps), generates both starters' snapshots into `public/sna
 runs `nuxt build`, so the snapshots ship as same-origin static files; a visitor downloads
 only the one they run. Each snapshot is cached there too, on its own, keyed on its starter's files, the snapshot script, the
 Vivari patch and the `.vivari` commit (the build's harness, not the browser's `@vivari/core`);
-v5's key also holds the day, so the first deploy of each day picks up a newer
-`nuxt-nightly` (pnpm takes one at least 24 hours old) and rebuilds v5 alone (about 30 s;
-v4 takes about 45 s). A cache hit
+v5's key also holds the newest Nuxt 5 release at least 24 hours old (what pnpm's
+minimumReleaseAge resolves to), so the first deploy a day after a new alpha picks it up
+and rebuilds v5 alone (about 30 s; v4 takes about 45 s). A cache hit
 skips `build-starter-snapshot.mjs`, so every file it writes must be listed in
 `snap_outputs` in `scripts/vercel-build.sh`. A deploy that changes none of the
 inputs ships the same bytes and ETag, so

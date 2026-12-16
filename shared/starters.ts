@@ -6,7 +6,7 @@ import v5 from '../starters/v5/package.json'
 
 export const STARTERS = {
   v4: { label: 'Nuxt 4', major: '4', packageJson: v4 },
-  v5: { label: 'Nuxt 5 nightly', major: '5', packageJson: v5 }
+  v5: { label: 'Nuxt 5 alpha', major: '5', packageJson: v5 }
 } as const
 export type StarterId = keyof typeof STARTERS
 export const DEFAULT_STARTER: StarterId = 'v4'
@@ -17,9 +17,12 @@ export function starterNamed(value: unknown): StarterId | undefined {
   return id in STARTERS ? id as StarterId : undefined
 }
 
-/** The starter for a project's `nuxt` dependency: v5 for Nuxt 5 or its nightly, else the default. */
+/**
+ * The starter for a project's `nuxt` dependency: v5 for any Nuxt 5, such as `^5`,
+ * `5.0.0-alpha.0` or `npm:nuxt-nightly@5x`, else the default.
+ */
 export function starterFor(spec: unknown): StarterId {
-  return typeof spec === 'string' && /nightly@?5|(?:^|[\s^~=<>v|])5(?:\.|$|x|\s)/.test(spec) ? 'v5' : DEFAULT_STARTER
+  return typeof spec === 'string' && /(?:^|[\s^~=<>v|@])5(?:\.|$|x|\s)/.test(spec) ? 'v5' : DEFAULT_STARTER
 }
 
 /** Puts the starter in a playground URL: ?nuxt=5, or no parameter for the default. */

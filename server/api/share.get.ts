@@ -17,7 +17,7 @@ export default defineEventHandler((event) => {
           description: 'The files that differ from the starter (Nuxt\'s minimal starter: app/app.vue, nuxt.config.ts, package.json, public/, tsconfig.json). Keys are paths inside the project, such as "app/app.vue" or "app/pages/index.vue"; values are the full text, or null to delete a starter file. Add dependencies in package.json; they install when the link opens.',
           additionalProperties: { type: ['string', 'null'] }
         },
-        nuxt: { enum: Object.values(STARTERS).map(s => Number(s.major)), description: '5 for the Nuxt 5 nightly starter; Nuxt 4 when left out.' },
+        nuxt: { enum: Object.values(STARTERS).map(s => Number(s.major)), description: '5 for the Nuxt 5 alpha starter; Nuxt 4 when left out.' },
         repo: { type: 'string', description: 'Start from a directory of a public GitHub, GitLab, Codeberg or Bitbucket repository instead of the starter, by its web URL, such as https://github.com/nuxt/examples/tree/main/examples/hello-world. "files" are then what differs from it.' },
         ref: { type: 'string', description: 'A branch, tag or commit of "repo".' },
         open: { type: 'array', items: { type: 'string' }, description: 'The files the editor opens, as tabs, such as ["nuxt.config.ts", "app/app.vue"]; the first is the one shown. Without it, the editor opens the files in "files" that differ from the starter, in path order, or app/app.vue when none do.' },

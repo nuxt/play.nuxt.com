@@ -456,7 +456,7 @@ export function modules(files: FileSystem, project: Project, toast: ReturnType<t
           const unused = now.match(/no longer used by any other dependency: (.+)$/)?.[1]
           if (unused) unusedPeers = unused.split(', ').map(peer => peer.replace(/ \(peer of [^)]+\)$/, ''))
           if (now === 'Do you also want to remove them?' || now === 'Do you also want to remove it?') reply(unusedPeers.some(peer => PROJECT_PACKAGES.has(peer)) ? 'n' : 'y')
-          // Nuxt 5 nightly is a prerelease of 5.0.0, which falls below a module's
+          // Nuxt 5's alphas are prereleases of 5.0.0, which fall below a module's
           // `^5.0.0`, so the CLI asks whether to install the module anyway: yes, as asked.
           else if (now === 'Do you want to continue installing incompatible version?') reply('y')
           else onStep(now

@@ -4,7 +4,7 @@
 
 Share small Nuxt demos and bug reproductions with a link. The playground runs Nuxt entirely in your browser on [Vivari](https://github.com/maitrungduc1410/vivari), an in-browser Node runtime, so no server runs your app and nothing installs when the page loads. Its editor is a Vue port of [codelet](https://docs.codelet.sh) by Pooya Parsa.
 
-It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 nightly with `?nuxt=5`.
+It starts from Nuxt's minimal starter on Nuxt 4, or on the Nuxt 5 alpha with `?nuxt=5`.
 
 ## Features
 
@@ -28,7 +28,7 @@ curl -X POST https://play.nuxt.com/api/share \
 
 The request also takes these optional fields:
 
-- `nuxt`: `5` for the Nuxt 5 nightly starter.
+- `nuxt`: `5` for the Nuxt 5 alpha starter.
 - `repo`: a repository directory's web URL, such as `https://github.com/nuxt/examples/tree/main/examples/hello-world`. The link opens that import, and `files` are what differs from it.
 - `ref`: a branch, tag, or commit of `repo`.
 

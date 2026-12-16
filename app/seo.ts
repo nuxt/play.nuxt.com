@@ -42,6 +42,11 @@ export function readHead(doc: Document): PreviewHead {
 }
 
 const isAbsolute = (url: string) => /^https?:\/\//i.test(url)
+// An absolute URL that does not parse, such as "https://", which no crawler can fetch.
+const isInvalid = (url: string) => {
+  if (!isAbsolute(url)) return false
+  try { return !new URL(url).host } catch { return true }
+}
 const chars = (n: number) => `${n} character${n === 1 ? '' : 's'}`
 
 /** Each tag with its value and state, in the order the popover lists them. */
@@ -61,6 +66,7 @@ export function checkHead(head: PreviewHead, extra: { ssr?: PreviewHead | null, 
 
   const image = meta['og:image']
   if (!image) checks.push({ key: 'og:image', label: 'og:image', state: 'missing', hint: 'Links share without an image' })
+  else if (isInvalid(image)) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: 'Not a valid URL' })
   else if (!isAbsolute(image)) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: 'Relative: crawlers need an absolute URL, such as https://example.com/og.png' })
   else if (extra.imageFailed) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: 'The image did not load' })
   else if (extra.image && extra.image.width < 600) checks.push({ key: 'og:image', label: 'og:image', value: image, state: 'warn', hint: `${extra.image.width} × ${extra.image.height}: large cards want 1200 × 630` })
@@ -72,6 +78,7 @@ export function checkHead(head: PreviewHead, extra: { ssr?: PreviewHead | null, 
   else checks.push({ key: 'twitter:card', label: 'twitter:card', value: card, state: 'pass', hint: card === 'summary' ? 'Small card' : card === 'summary_large_image' ? 'Wide image' : '' })
 
   if (!head.canonical) checks.push({ key: 'canonical', label: 'canonical', state: 'missing', hint: 'Search engines guess which URL is the page’s own' })
+  else if (isInvalid(head.canonical)) checks.push({ key: 'canonical', label: 'canonical', value: head.canonical, state: 'warn', hint: 'Not a valid URL' })
   else checks.push({ key: 'canonical', label: 'canonical', value: head.canonical, state: isAbsolute(head.canonical) ? 'pass' : 'warn', hint: isAbsolute(head.canonical) ? '' : 'Relative: use an absolute URL' })
 
   checks.push(head.lang
@@ -121,13 +128,13 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
 
   const win = () => doc?.defaultView as (Window & typeof globalThis) | null | undefined
 
-  // A URL as the page means it: resolved against its own URL, so the same relative og:image
-  // on two pages is two images, and localhost:3000's as the preview's own.
+  // A URL as the page means it: resolved against its base (its own URL, or its <base>), so
+  // the same relative og:image on two pages is two images, and localhost:3000's as the preview's own.
   function resolve(url: string | undefined) {
     const w = win()
     if (!url || !w) return undefined
     try {
-      let at = new URL(url, w.location.href)
+      let at = new URL(url, w.document.baseURI)
       if (at.host === PREVIEW_HOST) at = new URL(at.pathname + at.search, w.location.href)
       return at.href
     } catch { return undefined }
@@ -177,9 +184,12 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
     const kept = Object.fromEntries(Object.entries(images.value).filter(([url]) => wanted.includes(url)))
     revoke(Object.entries(images.value).filter(([url]) => !(url in kept)).map(([, i]) => i))
     images.value = kept
-    const loaded = await Promise.all(wanted.filter(url => !(url in kept)).map(async url => [url, await load(url)] as const))
-    if (id !== run) return revoke(loaded.map(([, i]) => i))
-    if (loaded.length) images.value = { ...images.value, ...Object.fromEntries(loaded) }
+    // Each image shows as soon as it has loaded, without waiting for the others.
+    await Promise.all(wanted.filter(url => !(url in kept)).map(async (url) => {
+      const loaded = await load(url)
+      if (id !== run) return revoke([loaded])
+      images.value = { ...images.value, [url]: loaded }
+    }))
   })
   const pick = (url: string | undefined) => (url && images.value[url]) || null
   const image = computed(() => pick(urls.value.og))
@@ -213,11 +223,15 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
   }
 
   // The HTML the server sends for the page's URL, as a crawler gets it. Only the latest
-  // request counts, and only while the page is still at the URL it asked for.
+  // request counts, and only while the page is still at the URL it asked for; a newer one
+  // aborts it, so a head that keeps changing never has several bodies read at once.
   let ssrTimer: ReturnType<typeof setTimeout> | undefined
   let ssrRun = 0
+  let ssrAbort: AbortController | undefined
   function fetchSsr() {
     clearTimeout(ssrTimer)
+    ssrAbort?.abort()
+    const abort = ssrAbort = new AbortController()
     const id = ++ssrRun
     ssr.value = null
     ssrTimer = setTimeout(async () => {
@@ -225,7 +239,7 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       if (!w) return
       const url = w.location.href
       try {
-        const response = await w.fetch(url, { headers: { accept: 'text/html' }, cache: 'no-store' })
+        const response = await w.fetch(url, { headers: { accept: 'text/html' }, cache: 'no-store', signal: abort.signal })
         if (!response.ok) return
         const html = await response.text()
         if (id === ssrRun && win()?.location.href === url) ssr.value = readHead(new DOMParser().parseFromString(html, 'text/html'))
@@ -243,6 +257,7 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
   onBeforeUnmount(() => {
     clearInterval(timer)
     clearTimeout(ssrTimer)
+    ssrAbort?.abort()
     revoke(Object.values(images.value))
   })
 

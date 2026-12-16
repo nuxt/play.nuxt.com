@@ -141,8 +141,11 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
   }
   // A browser looks for the implicit favicon at the document's own origin, whatever its <base>.
   const implicitIcon = () => {
-    const w = win()
-    return w ? new URL('/favicon.ico', w.location.href).href : undefined
+    // The initial about:blank, before the preview has a page, is no base for a path.
+    try {
+      const w = win()
+      return w ? new URL('/favicon.ico', w.location.href).href : undefined
+    } catch { return undefined }
   }
   const urls = computed(() => {
     void generation.value
@@ -220,7 +223,8 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       snapshot = ''
       favicon.value = undefined
       const w = win()
-      if (w) w.fetch(implicitIcon()!, { method: 'HEAD' })
+      const probe = implicitIcon()
+      if (w && probe) w.fetch(probe, { method: 'HEAD' })
         .then((r) => { if (doc === current) favicon.value = r.ok && !!r.headers.get('content-type')?.startsWith('image/') })
         .catch(() => { if (doc === current) favicon.value = false })
     }
@@ -248,7 +252,7 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
     ssr.value = null
     ssrTimer = setTimeout(async () => {
       const w = win()
-      if (!w) return
+      if (!w || !open.value) return
       const url = w.location.href
       try {
         const response = await w.fetch(url, { headers: { accept: 'text/html' }, cache: 'no-store', signal: abort.signal })
@@ -258,7 +262,12 @@ export function usePreviewSeo(iframe: Ref<HTMLIFrameElement | null>, open: Ref<b
       } catch { /* the page navigated away */ }
     }, 300)
   }
-  watch(open, (isOpen) => { if (isOpen) fetchSsr() })
+  // Closing the popover withdraws a comparison that is queued or in flight.
+  watch(open, (isOpen) => {
+    if (isOpen) return fetchSsr()
+    clearTimeout(ssrTimer)
+    ssrAbort?.abort()
+  })
 
   const checks = computed(() => head.value
     ? checkHead(head.value, { ssr: open.value ? ssr.value : null, image: image.value, imageFailed: imageFailed.value, favicon: favicon.value })

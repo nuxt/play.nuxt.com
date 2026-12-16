@@ -9,6 +9,7 @@ import { linkHash, parseHash, type Layout } from '#shared/links'
 import type { ImportedProject } from '../../server/api/import/[...path].get'
 import { deleteDraft, digest, loadDraft, saveDraft } from '../drafts'
 import { canKeepInstalls, clearInstalls, loadInstall, saveInstall } from '../installs'
+import { TRACE_DIR, TRACE_PLUGIN_PATH, TRACE_TAILER, TRACING_PLUGIN, type TraceRequest } from '../tracing-collector'
 
 export const APP_DIR = '/home/user/app'
 export const PORT = 3000
@@ -33,6 +34,11 @@ export interface Project extends ProjectFs {
   fetch(path: string): Promise<Response>
   /** Counts as setting the project up (watchSettling) until `work` settles, such as a module's install and the restart after it. */
   whileSettling(work: Promise<unknown>): void
+  /** Subscribes to server-side diagnostics_channel request traces streamed from the VM. */
+  onTrace(listener: (trace: TraceRequest) => void): () => void
+  /** Traces buffered before the Tracing panel mounted. */
+  recentTraces(): TraceRequest[]
+  clearTraces(): void
 }
 
 export type Phase = 'idle' | 'booting' | 'downloading' | 'restoring' | 'installing' | 'starting' | 'rendering' | 'ready' | 'error'
@@ -296,6 +302,9 @@ export function usePlayground() {
   const outputListeners = new Set<(text: string) => void>()
   // Who hears about the .nuxt and node_modules entries WATCHER reports.
   const generatedListeners = new Set<(path: string) => void>()
+  // Completed request traces streamed from /tmp/play-traces.ndjson by TRACE_TAILER.
+  const traceListeners = new Set<(trace: TraceRequest) => void>()
+  const traceBuffer: TraceRequest[] = []
   // Also a performance mark, `playground:<step>`, which scripts/bench-cold-start.sh reads.
   const mark = (k: keyof Timings) => { timings[k] = Math.round(performance.mark(`playground:${k}`).startTime) }
 
@@ -437,7 +446,39 @@ export function usePlayground() {
       // CORS headers: @nuxt/fonts (in @nuxt/ui) reaches them through unifont's proxy,
       // which it only picks by itself in a browser tab or a WebContainer. Nuxt reads
       // ~/.nuxtrc under the project's own config, which can still set fonts.apiBase.
-      await vivari.fs.writeFile('/home/user/.nuxtrc', 'fonts.apiBase=https://proxy.unifont.dev\n')
+      // It also enables Nuxt/Nitro diagnostics_channel tracing and registers the
+      // playground's trace collector plugin without touching the user's nuxt.config.ts.
+      await vivari.fs.writeFile('/home/user/.nuxtrc', [
+        'fonts.apiBase=https://proxy.unifont.dev',
+        'tracingChannel.nuxt=true',
+        'tracingChannel.functions=true',
+        'tracingChannel.srvx=true',
+        'tracingChannel.h3=false',
+        'tracingChannel.unstorage=false',
+        'tracingChannel.db0=false',
+        `nitro.plugins[]=${TRACE_PLUGIN_PATH}`
+      ].join('\n') + '\n')
+      // Tail completed request traces out of the VM onto the page, like WATCHER.
+      // Only record traces that start once the server has answered its first readiness
+      // check (`server-ready`), skipping cold-start probes and loading-screen polls.
+      let serverReadyAt = 0
+      void vivari.spawn('node', ['-e', TRACE_TAILER]).then(async (tailer) => {
+        let rest = ''
+        for await (const chunk of tailer.stdout) {
+          const lines = (rest + chunk).split('\n')
+          rest = lines.pop()!
+          for (const line of lines) {
+            if (!line) continue
+            try {
+              const trace = JSON.parse(line) as TraceRequest
+              if (!serverReadyAt || trace.timestamp < serverReadyAt) continue
+              traceBuffer.push(trace)
+              if (traceBuffer.length > 60) traceBuffer.shift()
+              for (const listener of traceListeners) listener(trace)
+            } catch {}
+          }
+        }
+      })
       await vivari.fs.mkdir('/home/user/.config/pnpm', { recursive: true })
       await vivari.fs.writeFile(VM_ENV.pnpm_config_global_pnpmfile, PNPMFILE)
       // Not awaited: nothing before the first pnpm command needs it.
@@ -569,6 +610,7 @@ export function usePlayground() {
       // The server has answered a request: from here the app itself is on its way.
       vivari.on('server-ready', (port) => {
         if (port !== PORT || timings.serverReady) return
+        serverReadyAt = Date.now()
         mark('serverReady')
         phase.value = 'rendering'
         watchPreview(iframe)
@@ -591,6 +633,10 @@ export function usePlayground() {
           })
         }
       }
+      // Write the tracing collector after any node_modules restore or pnpm install so a
+      // cached install snapshot can never overwrite it with a stale version.
+      await vivari.fs.mkdir(TRACE_DIR, { recursive: true })
+      await vivari.fs.writeFile(TRACE_PLUGIN_PATH, TRACING_PLUGIN)
       await openShell(vivari, term, `nuxt dev --port ${PORT}`)
       mark('spawn')
     } catch (e) {
@@ -1029,6 +1075,14 @@ export function usePlayground() {
     whileSettling(work) {
       settlingWork.value++
       void work.catch(() => {}).finally(() => settlingWork.value--)
+    },
+    onTrace(listener) {
+      traceListeners.add(listener)
+      return () => traceListeners.delete(listener)
+    },
+    recentTraces: () => [...traceBuffer],
+    clearTraces() {
+      traceBuffer.length = 0
     }
   }
 

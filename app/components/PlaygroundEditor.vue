@@ -15,6 +15,7 @@ import type { Project } from '~/composables/usePlayground'
 import { vue } from '~/lib/lsp/vue'
 import { modules } from '~/modules'
 import { pages, type Preview } from '~/pages'
+import { tracing } from '~/tracing'
 import { editorThemes, githubTheme } from '~/themes'
 import type { Layout } from '#shared/links'
 
@@ -98,7 +99,7 @@ const unsaved = defineExtension({
 const lspParam = new URLSearchParams(location.search).get('lsp')
 const lspOn = (lspParam ? lspParam !== '0' : !matchMedia('(pointer: coarse)').matches) ? [vue(project)] : []
 const pagesView = pages(files, project, preview)
-const extensions = [unsaved, search, pagesView.extension, modules(files, project, toast), html(), json(), ...lspOn]
+const extensions = [unsaved, search, pagesView.extension, modules(files, project, toast), tracing(files, project, preview), html(), json(), ...lspOn]
 
 // The theme picker ("Preferences: Color Theme", and the activity bar's palette button) is the
 // one place the page's look is chosen: it previews the row it is on, puts back the theme it

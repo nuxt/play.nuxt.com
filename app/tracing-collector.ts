@@ -38,12 +38,12 @@ export interface TraceRequest {
   kinds: TraceSpanKind[]
 }
 
-export const TRACE_DIR = '/home/user/app/node_modules/_play_tracing'
+export const TRACE_DIR = '/home/user/app/.data/_play_tracing'
 export const TRACE_PLUGIN_PATH = `${TRACE_DIR}/plugin.mjs`
 export const TRACE_FILE = '/tmp/play-traces.ndjson'
 
 /**
- * Nitro plugin written inside the VM at `/home/user/app/node_modules/_play_tracing/plugin.mjs`.
+ * Nitro plugin written inside the VM at `/home/user/app/.data/_play_tracing/plugin.mjs`.
  * Subscribes to Nuxt's `nuxt.*` channels plus `srvx.*` and `h3.*` (grouped as `server`) using
  * Node builtins via `process.getBuiltinModule`, so it works on both Nuxt 4 and Nuxt 5.
  */

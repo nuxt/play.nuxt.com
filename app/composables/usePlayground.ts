@@ -349,7 +349,7 @@ export function usePlayground() {
         const [packageJson, lockfile] = await Promise.all(['package.json', LOCKFILE].map(p => vm.fs.readFile(`${APP_DIR}/${p}`, 'utf-8') as Promise<string>))
         const t0 = performance.now()
         // Transferred from Vivari's worker, so on an ArrayBuffer of its own.
-        const bytes = await vm.snapshot(`${APP_DIR}/node_modules`, { exclude: ['.pnpm-store', '.pnpm-cache', '.cache', '.vite', '_play_tracing'] }) as Uint8Array<ArrayBuffer>
+        const bytes = await vm.snapshot(`${APP_DIR}/node_modules`, { exclude: ['.pnpm-store', '.pnpm-cache', '.cache', '.vite'] }) as Uint8Array<ArrayBuffer>
         const packed = performance.now() - t0
         await saveInstall([...new Set([await installKey(packageJson, lockfile), before])], bytes, lockfile!)
         console.info(`[installs] kept node_modules: ${(bytes.byteLength / 1048576).toFixed(1)} MB, packed in ${Math.round(packed)} ms, written in ${Math.round(performance.now() - t0 - packed)} ms`)

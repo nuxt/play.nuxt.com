@@ -1,6 +1,6 @@
 // Tracing collector injected into the VM's Nitro server via ~/.nuxtrc, plus the
 // tiny tailer process that streams completed request traces from the VM to the page.
-// Works on both Nuxt 4 (4.7+) and Nuxt 5 nightly via Nuxt's nuxt.* and Nitro's srvx/h3 TracingChannels.
+// Works on both Nuxt 4 (4.7+) and Nuxt 5 alphas via Nuxt's nuxt.* and Nitro's srvx/h3 TracingChannels.
 
 export type TraceSpanKind = 'server' | 'request' | 'render' | 'function' | 'island' | 'plugin' | 'middleware' | 'data' | 'hook'
 
